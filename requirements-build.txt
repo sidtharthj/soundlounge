@@ -1,3 +1,0 @@
-# Build-time dependencies (NOT runtime — for packaging only)
-# Install with: pip install -r requirements-build.txt
-pyinstaller>=6.0

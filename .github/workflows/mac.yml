@@ -1,0 +1,55 @@
+name: Mac app
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+        working-directory: .
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - name: Start it and take a picture
+        run: |
+          APP=$(ls -d build/macos/Build/Products/Release/*.app)
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          lipo -archs "$APP/Contents/MacOS/"*
+          open "$APP"
+          sleep 15
+          screencapture -x shot.png || true
+          pgrep -fl "Contents/MacOS" | grep -i soundlounge
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i soundlounge && exit 1 || true
+      - name: Make the disk image
+        if: always()
+        run: |
+          APP=$(ls -d build/macos/Build/Products/Release/*.app)
+          mkdir dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname SoundLounge -srcfolder dmg -format UDZO SoundLounge-macos.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SoundLounge-macos
+          path: |
+            app/SoundLounge-macos.dmg
+            app/shot.png
+          if-no-files-found: ignore

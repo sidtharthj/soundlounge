@@ -1,0 +1,50 @@
+name: soundlounge
+description: A pocket music player with a click wheel and mixtapes.
+publish_to: none
+version: 2.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  audio_service: ^0.18.19
+  audio_session: any
+  crypto: any
+  file_picker: any
+  http: ^1.2.0
+  just_audio: ^0.10.6
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_windows_audio: any
+  material_ui: ^1.14.0
+  path: any
+  path_provider: any
+  url_launcher: ^6.3.0
+  window_manager: ^0.7.2
+  youtube_explode_dart: ^3.1.0
+
+dev_dependencies:
+  fake_async: any
+  flutter_lints: any
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+  fonts:
+    - family: Pocket Digits
+      fonts:
+        - asset: assets/fonts/PocketDigits.ttf
+    - family: Pixelify Sans
+      fonts:
+        - asset: assets/fonts/PixelifySans.ttf
+    - family: Atkinson Hyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700

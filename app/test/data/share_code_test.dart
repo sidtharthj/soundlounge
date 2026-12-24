@@ -1,0 +1,128 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soundlounge/core/models.dart';
+import 'package:soundlounge/data/share_code.dart';
+
+import 'fakes.dart';
+
+Mixtape tape({List<Track> a = const [], List<Track> b = const [], int minutes = 60, String note = ''}) => Mixtape(
+    id: 'x', title: 'Night drive', createdAt: DateTime(2026), minutes: minutes, labelColor: 3, note: note, //
+    sideA: a, sideB: b);
+
+Mixtape decode(String code) => decodeShareCode(code, id: 'new', createdAt: DateTime(2027));
+
+String seal(Object? json, {int version = 1}) => sealBytes(ZLibEncoder().convert(utf8.encode(jsonEncode(json))), version);
+String sealBytes(List<int> packed, [int version = 1]) =>
+    'SLP$version.${base64Url.encode([...sha256.convert(packed).bytes.take(6), ...packed]).replaceAll('=', '')}';
+
+Matcher badLink([String? part]) => throwsA(isA<AppFailure>()
+    .having((f) => f.kind, 'kind', FailureKind.badLink)
+    .having((f) => f.message, 'message', allOf(endsWith('.'), contains(part ?? ''))));
+
+void main() {
+  final row = ['audius:1', 'T', 'A', 60000];
+  Map<String, Object?> payload({Object? a, Object? b, Object? m = 60, Object? c = 0, Object? t = 'T'}) =>
+      {'t': t, 'c': c, 'm': m, 'a': a ?? [row], 'b': b ?? []};
+
+  test('round trip keeps everything, with emoji and other scripts', () {
+    final original = Mixtape(
+      id: 'x', title: '夜のドライブ 🌃👩‍🚀', note: 'für dich\nمرحبا — नमस्ते', createdAt: DateTime(2026), //
+      minutes: 90, labelColor: 5,
+      sideA: const [
+        Track(
+            id: 'archive:item/ファイル 1.mp3', title: 'Песня 🎵', artist: 'Björk & 방탄', //
+            duration: Duration(milliseconds: 123456), album: 'Äpfel', artUrl: 'https://a.test/x.jpg',
+            link: 'https://a.test/p?q=1', license: 'CC BY'),
+      ],
+      sideB: [track('audius:b')],
+    );
+    final code = encodeShareCode(original);
+    expect(code, matches(RegExp(r'^SLP1\.[A-Za-z0-9_-]+$')));
+    final back = decode(code);
+    expect(back.id, 'new');
+    expect(back.createdAt, DateTime(2027));
+    expect([back.title, back.note, back.minutes, back.labelColor],
+        [original.title, original.note, original.minutes, original.labelColor]);
+    expect(back.sideA.single.toJson(), original.sideA.single.toJson());
+    expect(back.sideB.single.toJson(), original.sideB.single.toJson());
+  });
+
+  test('survives being wrapped, padded and sprinkled with invisible characters', () {
+    final code = encodeShareCode(tape(a: [track('audius:1'), track('audius:2')]));
+    final wrapped = code.replaceAllMapped(RegExp('.{10}'), (m) => '${m[0]}\r\n \u200b\t');
+    expect(decode('\ufeff  \n$wrapped\n\n').sideA, hasLength(2));
+    expect(decode('$code==').sideA, hasLength(2));
+  });
+
+  test('file tracks are left out', () {
+    final code = encodeShareCode(tape(a: [track('file:abc', link: r'C:\Users\me\secret.mp3'), track('audius:1')]));
+    expect(decode(code).sideA.map((t) => t.id), ['audius:1']);
+  });
+
+  test('an empty tape and an exactly full side both work', () {
+    expect(decode(encodeShareCode(tape())).sideA, isEmpty);
+    final full = tape(a: [track('audius:1', seconds: 1000), track('audius:2', seconds: 800)]);
+    expect(decode(encodeShareCode(full)).left(TapeSide.a), Duration.zero);
+  });
+
+  test('typos, missing pieces and other text are refused', () {
+    final code = encodeShareCode(tape(a: [track('audius:1')]));
+    final i = code.length ~/ 2;
+    expect(() => decode(code.replaceRange(i, i + 1, code[i] == 'A' ? 'B' : 'A')), badLink('typo'));
+    for (final part in [code.length - 1, code.length - 2, code.length - 5, 9]) {
+      expect(() => decode(code.substring(0, part)), badLink());
+    }
+    for (final text in ['', 'hello', 'SLP1.', 'SLP1.A', 'SLP1.!!!!', 'https://a.test/SLP1.abc', code.substring(5)]) {
+      expect(() => decode(text), badLink(), reason: text);
+    }
+  });
+
+  test('unknown versions are refused', () {
+    expect(() => decode(seal(payload(), version: 2)), badLink('version'));
+    expect(() => decode(seal(payload(), version: 0)), badLink('version'));
+  });
+
+  test('huge input and decompression bombs are refused', () {
+    expect(() => decode('SLP1.${'A' * (maxShareCodeLength + 1)}'), badLink('too large'));
+    expect(() => decode(' ' * (maxShareCodeLength * 2 + 1)), badLink('too large'));
+    final bomb = sealBytes(ZLibEncoder(level: 9).convert(List.filled(30 * 1024 * 1024, 32)));
+    expect(bomb.length, lessThan(maxShareCodeLength));
+    expect(() => decode(bomb), badLink('too large'));
+    final many = [for (var i = 0; i < 201; i++) ['audius:$i', 'T', 'A', 1000]];
+    expect(() => decode(seal(payload(a: many))), badLink('too large'));
+  });
+
+  test('content that breaks the rules is refused', () {
+    final bad = <String, Object?>{
+      'not a map': [1],
+      'too long': payload(a: [['audius:1', 'T', 'A', 1800001]]),
+      'twice': payload(a: [row, row]),
+      'no length': payload(a: [['audius:1', 'T', 'A', 0]]),
+      'negative': payload(a: [['audius:1', 'T', 'A', -5]]),
+      'overflow': payload(a: [['audius:1', 'T', 'A', 9223372036854775807]]),
+      'minutes': payload(m: 9000),
+      'label': payload(c: -1),
+      'no title': payload(t: null),
+      'long title': payload(t: 'x' * 500),
+      'file track': payload(a: [['file:1', 'T', 'A', 1000, null, null, r'\\evil\x.mp3']]),
+      'no source': payload(a: [['nothing', 'T', 'A', 1000]]),
+      'wrong types': payload(a: [[1, 2, 3, 4]]),
+      'missing side': {'t': 'T', 'c': 0, 'm': 60, 'a': []},
+    };
+    bad.forEach((name, json) => expect(() => decode(seal(json)), badLink(), reason: name));
+    expect(() => decode(sealBytes([1, 2, 3])), badLink());
+    // The same song on both sides is allowed.
+    expect(decode(seal(payload(a: [row], b: [row]))).sideB, hasLength(1));
+  });
+
+  test('unsafe links and text are cleaned', () {
+    final code = seal(payload(a: [
+      ['audius:1', 'a\u0000b\ud800', 'A', 1000, null, 'file:///c:/x.png', 'javascript:alert(1)'],
+    ]));
+    final t = decode(code).sideA.single;
+    expect([t.title, t.artUrl, t.link], ['a b\ufffd', null, null]);
+  });
+}

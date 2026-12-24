@@ -1,3 +1,0 @@
-# This file keeps the releases/ folder tracked in Git.
-# The actual SoundLounge-Setup.exe installer is tracked via Git LFS
-# (see .gitattributes) and uploaded as a GitHub Release asset.
