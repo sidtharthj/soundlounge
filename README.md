@@ -52,3 +52,5 @@ signed by Apple, so the first time you have to allow it under **System Settings 
 
 SoundLounge 1.x, the original Python and React version, is in the git history up to commit `3ab709c`.
 SoundLounge is not connected with YouTube or Google.
+
+Made with AI assistance.
