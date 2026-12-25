@@ -62,11 +62,11 @@ Last updated: 25 Dec 2026. Version 2.3.0.
   Playing in the tray takes about 2% of one processor core and no graphics.
 - 2.1, Android emulator, release build: update from 2.0.0 with the library kept, 40 s with the screen off, next with the screen off,
   YouTube (plays, docks, pauses on leaving), a new playlist after a forced stop. Screen off: about 2.5% of one core. Paused: nothing.
-- 2.3, Mac, on GitHub's computer: builds and starts.
+- 2.3, Mac, on GitHub's computer: builds, starts, fills the screen as the stereo and goes back to its place.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
-- 2.3 on the Mac: the full screen, its animation, and typing after coming back. GitHub builds the app and starts it, no more.
+- 2.3 on the Mac: the full screen's animation, switching during a song, and typing after coming back.
 - A real phone, unplugging headphones, calls, vibration, battery use.
 - Mac: playing music, dragging and resizing, menu bar icon, sign-in, own files.
 - Windows: clicking through the tray menu, other display scalings, a second monitor.
