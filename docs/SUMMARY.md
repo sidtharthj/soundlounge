@@ -65,6 +65,12 @@ Last updated: 25 Dec 2026. Version 2.4.0.
 - No sync between devices. It needs a Google Cloud project made by the owner. Until then: export and import a file.
 
 ## Checked
+- 2.4: 448 automated tests pass, analyzer clean.
+- 2.4 on Windows, the real app: files play, pause and end; a tape loads, is swapped, rewound by hand and by repeat; search; a YouTube
+  song. About 250 MB of memory. The last small changes before the release were checked by the automated tests only.
+- 2.4, Mac, on GitHub's computer: the same with files and a tape, and search. YouTube's player opened with the right song but stayed on
+  loading there; whether that is the data centre or the app is not known.
+- 2.4, Android emulator, release build: update from 2.3 with a tape kept, search while typing.
 - 2.3: 410 automated tests pass, analyzer clean. An independent review found 11 faults; all are fixed.
 - 2.3 on Windows, 1920x1080 at 125%, in the real window (debug build): filling the screen and back to the same place by key,
   button and system shortcut, minimised, hidden and closed while large. A YouTube song played on through six switches.
@@ -87,7 +93,7 @@ Last updated: 25 Dec 2026. Version 2.4.0.
 ## Not checked
 - 2.3 on the Mac: the full screen's animation, switching during a song, and typing after coming back.
 - A real phone, unplugging headphones, calls, vibration, battery use.
-- Mac: playing music, dragging and resizing, menu bar icon, sign-in, own files.
+- Mac: a YouTube song playing to the end, how the music and the tape sounds are heard, dragging and resizing, menu bar icon, sign-in, own files.
 - Windows: clicking through the tray menu, other display scalings, a second monitor.
 
 ## Before sharing beyond personal use
