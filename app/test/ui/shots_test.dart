@@ -109,6 +109,7 @@ final Map<String, Go> screens = {
   'tape_new': (t, r) async => unawaited(newTape(r.app)),
   'files': open('My files', const FilesScreen()),
   'settings': open('Settings', const SettingsScreen()),
+  'sound_volume': open('Sound volume', const SoundScreen()),
   'account': open('YouTube account', const AccountScreen()),
 };
 

@@ -64,7 +64,7 @@ class Stereo extends StatelessWidget {
             diameter: l.knob,
             angle: input.angle,
             mark: KnobMark.hollow,
-            label: 'Tuning',
+            label: 'Scroll',
             value: '',
             pressLabel: 'Select',
             onAngle: (angle, turn) {

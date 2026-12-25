@@ -14,7 +14,7 @@ import '../device/skin.dart';
 import '../device/wheel_math.dart';
 import 'front_painter.dart' show trimOf;
 
-/// The volume knob has a line that points at the scale. The tuning knob has a hollow for a fingertip.
+/// The volume knob has a line that points at the scale. The scroll knob has a hollow for a fingertip.
 enum KnobMark { line, hollow }
 
 class Knob extends StatefulWidget {

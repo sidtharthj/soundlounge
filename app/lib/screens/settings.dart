@@ -5,9 +5,11 @@ import 'package:flutter/widgets.dart';
 
 import '../desktop/desktop_window.dart';
 import '../device/device_nav.dart';
+import '../device/feedback.dart';
 import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
+import '../device/wheel_math.dart';
 import '../stereo/stereo_scope.dart';
 import 'app.dart';
 
@@ -29,14 +31,119 @@ class SettingsScreen extends StatelessWidget {
       listenable: lib,
       builder: (_, _) => WheelList(rows: [
         WheelRow('Color', detail: Skin.at(lib.setting('skin', 0)).name, chevron: true, onSelect: () => open('Color', const SkinScreen())),
-        toggle('Click sound', 'click', false),
+        toggle('Button sounds', 'click', app.pressSoundsAtFirst),
         toggle('Tape sounds', 'tapeSound', true),
+        WheelRow('Sound volume', chevron: true, onSelect: () => open('Sound volume', const SoundScreen())),
         if (app.system.hasHaptics) toggle('Vibration', 'haptics', true),
         toggle('Pixel covers', 'pixelArt', true),
         WheelRow('Backup', chevron: true, onSelect: () => open('Backup', const BackupScreen())),
         WheelRow('Controls', chevron: true, onSelect: () => open('Controls', const ControlsScreen())),
         WheelRow('About', chevron: true, onSelect: () => open('About', const AboutScreen())),
       ]),
+    );
+  }
+}
+
+/// A level for each sound. Pressing a row turns the wheel into its volume control, until the next press.
+class SoundScreen extends StatefulWidget {
+  const SoundScreen({super.key});
+  @override
+  State<SoundScreen> createState() => _SoundScreenState();
+}
+
+class _SoundScreenState extends State<SoundScreen> {
+  final _list = GlobalKey<WheelListState>();
+  late App _app;
+  SoundPart? _part;
+  int _level = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _app = AppScope.of(context);
+  }
+
+  /// Kept when the page is left halfway as well: it is what was heard last.
+  void _keep() {
+    final part = _part;
+    if (part == null) return;
+    _part = _app.feedback.setting = null;
+    if (_level != _app.soundLevel(part)) _app.attempt(() => _app.library.setSetting(part.setting, _level));
+  }
+
+  void _press(SoundPart part) {
+    final before = _part;
+    setState(_keep);
+    if (before == part) return;
+    setState(() {
+      _part = _app.feedback.setting = part;
+      _level = _app.soundLevel(part).clamp(0, SoundPart.levels);
+    });
+    _app.feedback.sample(_level);
+  }
+
+  bool _turn(WheelTurn t) {
+    if (_part == null) return false;
+    final to = (_level + t.detents.sign).clamp(0, SoundPart.levels);
+    if (to != _level) setState(() => _level = to);
+    _app.feedback.sample(to);
+    return true;
+  }
+
+  @override
+  void dispose() {
+    // Not at once: other pages listen to the library, and they are being taken down as well.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _keep());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = _app, lib = app.library, stereo = StereoScope.of(context) || desktopHousing != null;
+    return ListenableBuilder(
+      listenable: lib,
+      builder: (_, _) {
+        final off = [
+          if (!lib.setting('click', app.pressSoundsAtFirst)) 'Button sounds',
+          if (!lib.setting('tapeSound', true)) 'Tape sounds',
+        ];
+        return WheelList(
+          key: _list,
+          onTurn: _turn,
+          onMenu: () {
+            if (_part == null) return false;
+            setState(_keep);
+            return true;
+          },
+          header: off.isEmpty
+              ? null
+              : MessagePanel(
+                  title: '${off.join(' and ')} are off',
+                  text: 'Turn them on in Settings to hear these while you use the player.',
+                ),
+          rows: [
+            for (final p in SoundPart.values)
+              if (stereo || !p.stereo)
+                () {
+                  final here = p == _part, level = here ? _level : app.soundLevel(p).clamp(0, SoundPart.levels);
+                  final words = level == 0 ? 'Off' : '${level * 100 ~/ SoundPart.levels}%';
+                  return WheelRow(p.label,
+                      glyph: here ? Glyph.move : null,
+                      detail: words,
+                      semantics: here ? '${p.label}, $words. Turn to change it, press when done' : null,
+                      onSelect: () => _press(p));
+                }(),
+            WheelRow('Reset all', onSelect: () {
+              setState(_keep);
+              app.attempt(() async {
+                for (final p in SoundPart.values) {
+                  if (app.soundLevel(p) != p.normal) await lib.setSetting(p.setting, p.normal);
+                }
+              }, done: 'All sounds are reset.');
+            }),
+          ],
+        );
+      },
     );
   }
 }
@@ -122,7 +229,7 @@ class ControlsScreen extends StatelessWidget {
     final stereo = StereoScope.of(context);
     return PlainPage([
       if (stereo) ...const [
-        ('Tuning', 'Turn it to move through a list and press it to select. Hold it on a song for more options.'),
+        ('Scroll', 'Turn it to move through a list and press it to select. Hold it on a song for more options.'),
         ('Volume', 'Turn it for louder and softer. Press it to mute, and again to go back.'),
         ('Scale', 'The needle is the place in the song. Press or drag anywhere on the scale to go there.'),
         ('Keys', 'The long row leads straight to a page. A light shows where you are or what is on.'),

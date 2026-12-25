@@ -330,7 +330,10 @@ class WheelListState extends State<WheelList> {
                         final cut = _cut();
                         if (cut != null && _headerHeight + _tops[i] - _scroll.offset >= cut - 0.5) return;
                         select(i);
-                        rows[i].onSelect?.call();
+                        final act = rows[i].onSelect;
+                        if (act == null) return;
+                        WheelInputScope.maybeOf(context)?.feedback.press();
+                        act();
                       },
                       onMore: rows[i].onMore == null
                           ? null

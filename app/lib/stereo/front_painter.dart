@@ -271,7 +271,7 @@ class FrontPainter extends CustomPainter {
     final print = skin.wheelPrint, light = mix(metal, _white, 0.6).withValues(alpha: 0.6);
     _volumeMarks(canvas, print);
     final label = math.max(13.0, 15 * u);
-    for (final (text, c) in [('Volume', l.volume), ('Tuning', l.tuning)]) {
+    for (final (text, c) in [('Volume', l.volume), ('Scroll', l.tuning)]) {
       final y = math.min(c.dy + l.knob / 2 + label * 1.15, r.bottom - label * 0.8);
       engrave(canvas, text, Offset(c.dx, y), print, label, light: light);
     }

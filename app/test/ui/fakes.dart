@@ -272,7 +272,8 @@ class FakeSystem implements SystemPort {
 }
 
 class Rig {
-  Rig({this.youtube});
+  Rig({this.youtube, this.feedback});
+  final WheelFeedback? feedback;
   final YouTubeStage? youtube;
   final library = FakeLibrary(), music = FakeMusic(), player = FakePlayer(), system = FakeSystem();
   late final app = App(
@@ -281,7 +282,7 @@ class Rig {
     player: player,
     system: system,
     art: ArtStore(load: (url) async => Uint8List.fromList(await File('test/ui/covers/${url.split(':').last}').readAsBytes())),
-    feedback: const NoFeedback(),
+    feedback: feedback ?? NoFeedback(),
     youtube: youtube,
   );
 

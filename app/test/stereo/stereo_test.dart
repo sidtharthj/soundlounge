@@ -670,7 +670,7 @@ void main() {
     r.player.position.value = const Duration(seconds: 100);
     await showBig(t, r);
     for (final label in [
-      'Volume', 'Mute', 'Tuning', 'Select', 'Place in the song', 'Like', 'Shuffle', 'Repeat', 'Sleep timer', 'Previous', 'Pause', //
+      'Volume', 'Mute', 'Scroll', 'Select', 'Place in the song', 'Like', 'Shuffle', 'Repeat', 'Sleep timer', 'Previous', 'Pause', //
       'Next', 'Options', 'Back', 'Home', 'Minimise', 'Back to pocket size', 'Close', 'Up next. Opens the queue',
       for (final e in homeEntries(r.app)) e.title,
     ]) {
@@ -681,7 +681,7 @@ void main() {
     }
     t.semantics.increase(find.semantics.byLabel('Volume'));
     expect(r.player.state.value.volume, 0.53125);
-    t.semantics.increase(find.semantics.byLabel('Tuning'));
+    t.semantics.increase(find.semantics.byLabel('Scroll'));
     await t.pump();
     expect(row(t), 1);
     t.semantics.decrease(find.semantics.byLabel('Place in the song'));

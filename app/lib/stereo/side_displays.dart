@@ -195,7 +195,7 @@ class UpNextDisplay extends StatelessWidget {
                     LoopMode.all => 'This is the last song. After it the queue starts again.',
                     LoopMode.one => 'This is the last song, and it repeats.',
                     LoopMode.off when app.deck.loaded != null => 'This is the last song on this side.',
-                    LoopMode.off => 'This is the last song. Hold the tuning knob on another one to add it.',
+                    LoopMode.off => 'This is the last song. Hold the scroll knob on another one to add it.',
                   },
             style: readingText(skin.ink, size: 16),
             overflow: TextOverflow.ellipsis,

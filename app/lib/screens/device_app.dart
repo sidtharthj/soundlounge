@@ -118,7 +118,7 @@ class _StartScreenState extends State<StartScreen> {
   final _player = _SilentPlayer();
   late final DeviceNav _nav = DeviceNav('SoundLounge', (_) => _page());
   late final WheelInput _input =
-      WheelInput(nav: _nav, player: _player, feedback: const NoFeedback(), openSearch: () {});
+      WheelInput(nav: _nav, player: _player, feedback: NoFeedback(), openSearch: () {});
 
   Widget _page() {
     final e = widget.error;

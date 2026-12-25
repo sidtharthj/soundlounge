@@ -71,7 +71,9 @@ class App {
     nav = DeviceNav('Home', (_) => const HomeScreen());
     this.feedback = feedback ??
         DeviceFeedback(
-          clickOn: () => library.setting('click', false),
+          clickOn: () => library.setting('click', pressSoundsAtFirst),
+          stereo: () => onStereo,
+          level: soundLevel,
           hapticsOn: () => system.hasHaptics && library.setting('haptics', true),
           tapeOn: () => library.setting('tapeSound', true),
         );
@@ -136,6 +138,11 @@ class App {
     unawaited(deck.play(m, side, start));
     openNowPlaying();
   }
+
+  /// A phone answers a press by buzzing, and is used among other people.
+  bool get pressSoundsAtFirst => !system.hasHaptics;
+
+  int soundLevel(SoundPart part) => library.setting(part.setting, part.normal);
 
   void toggleShuffle() {
     if (deck.loaded != null) return nav.say('A tape plays its songs in their own order.');

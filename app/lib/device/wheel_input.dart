@@ -72,19 +72,19 @@ class WheelInput {
   }
 
   void menu() {
-    feedback.press();
+    feedback.press(back: true);
     if (nav.top.port.onMenu?.call() ?? false) return;
     nav.pop();
   }
 
   void home() {
-    feedback.press();
+    feedback.press(back: true);
     nav.home();
   }
 
   /// 32 steps from silent to full.
   void turnVolume(int steps) {
-    feedback.tick();
+    feedback.tick(volume: true);
     player.setVolume(((player.state.value.volume * 32).round() + steps).clamp(0, 32) / 32);
   }
 

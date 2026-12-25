@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../device/skin.dart';
+import '../screens/app.dart';
 import 'front_painter.dart' show lampOff;
 
 /// Printed on a key, drawn rather than typed.
@@ -75,6 +76,10 @@ class _FrontKeyState extends State<FrontKey> {
 
   void _press(bool down) {
     _hold?.cancel();
+    if (down != _down) {
+      final feedback = AppScope.of(context).feedback;
+      down ? feedback.keyDown() : feedback.keyUp();
+    }
     setState(() => _down = down);
   }
 

@@ -34,7 +34,7 @@ class NowPlayingScreen extends StatefulWidget {
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
   bool _seeking = false;
 
-  /// What the tuning knob changes instead of moving through the list.
+  /// What the scroll knob changes instead of moving through the list.
   _Setting? _setting;
 
   /// Where the wheel is heading; sent to the player once it rests.
@@ -506,7 +506,10 @@ class ScreenTap extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTap: onTap,
+          onTap: () {
+            AppScope.of(context).feedback.press();
+            onTap();
+          },
           child: SizedBox(width: 44, height: 44, child: Center(child: child)),
         ),
       );
@@ -524,7 +527,10 @@ class ScreenButton extends StatelessWidget {
       button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: () {
+          AppScope.of(context).feedback.press();
+          onTap();
+        },
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),

@@ -1,12 +1,46 @@
-/// The feel of the device: a buzz on phones, an optional click, and the sounds of the cassette deck.
+/// The feel of the device: a buzz on phones, and the sounds of its wheel, knobs, keys and cassette deck.
 library;
 
-import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+
+import 'windows_voices.dart';
+
+/// Made by assets/make_presses.py, three takes of each.
+enum PressSound {
+  wheel(SoundPart.wheel),
+  press(SoundPart.press),
+  back(SoundPart.press),
+  volume(SoundPart.volume),
+  scroll(SoundPart.scroll),
+  key(SoundPart.key),
+  release(SoundPart.key);
+
+  const PressSound(this.part);
+  final SoundPart part;
+}
+
+/// What has a level of its own in Settings. [normal] is the level at first, out of [levels].
+enum SoundPart {
+  wheel('Wheel', 6),
+  press('Button presses', 6),
+  volume('Volume knob', 6, stereo: true),
+  scroll('Scroll knob', 6, stereo: true),
+  key('Stereo keys', 6, stereo: true),
+  tape('Tape deck', levels);
+
+  const SoundPart(this.label, this.normal, {this.stereo = false});
+  final String label;
+  final int normal;
+
+  /// Only the stereo has it.
+  final bool stereo;
+  static const levels = 10;
+  String get setting => 'level_$name';
+}
 
 /// Made by assets/make_tape.py.
 enum TapeSound {
@@ -19,21 +53,38 @@ enum TapeSound {
 }
 
 abstract interface class WheelFeedback {
-  /// One detent. Called often, must return at once.
-  void tick();
-  void press();
+  /// One detent of the wheel or of a knob. Called often, must return at once.
+  void tick({bool volume = false});
+  void press({bool back = false});
+
+  /// A key of the stereo going down and coming up. What it does may call [press] as well, which is then not heard.
+  void keyDown();
+  void keyUp();
 
   /// Takes the place of the one before. [volume] is that of the music.
   void tape(TapeSound sound, double volume);
+
+  /// While a level is being set the wheel itself is silent, so that only [sample] is heard.
+  SoundPart? setting;
+
+  /// The sound of [setting] at [level], whether sounds are on or not.
+  void sample(int level);
   void dispose();
 }
 
 class NoFeedback implements WheelFeedback {
-  const NoFeedback();
   @override
-  void tick() {}
+  SoundPart? setting;
   @override
-  void press() {}
+  void sample(int level) {}
+  @override
+  void tick({bool volume = false}) {}
+  @override
+  void press({bool back = false}) {}
+  @override
+  void keyDown() {}
+  @override
+  void keyUp() {}
   @override
   void tape(TapeSound sound, double volume) {}
   @override
@@ -42,52 +93,93 @@ class NoFeedback implements WheelFeedback {
 
 /// Reads its settings through callbacks so changes apply at once.
 class DeviceFeedback implements WheelFeedback {
-  DeviceFeedback({required this.clickOn, required this.hapticsOn, required this.tapeOn});
+  DeviceFeedback({required this.clickOn, required this.hapticsOn, required this.tapeOn, required this.stereo, required this.level});
   final bool Function() clickOn, hapticsOn, tapeOn;
-  final Stopwatch _since = Stopwatch()..start();
-  int _last = -1000;
-  _Sound? _click;
-  bool _loading = false;
 
-  /// Windows plays one sound at a time, and a click must not cut the tape's short.
-  int _tapeUntil = 0;
-  final Map<TapeSound, Future<_Sound>> _tapes = {};
+  /// Whether it has knobs and heavy keys at the moment, rather than a wheel.
+  final bool Function() stereo;
+
+  /// From 0 to [SoundPart.levels].
+  final int Function(SoundPart part) level;
+  @override
+  SoundPart? setting;
+  final Stopwatch _since = Stopwatch()..start();
+  int _lastTick = -1000, _lastKey = -1000, _lastSample = -1000, _take = 0;
+  final Map<String, Future<_Sound>> _sounds = {};
+  final Map<String, _Sound> _ready = {};
   _Sound? _onAir;
   int _asked = 0;
 
   @override
-  void tick() {
+  void tick({bool volume = false}) {
     if (hapticsOn()) HapticFeedback.selectionClick();
-    _sound();
+    final now = _since.elapsedMilliseconds;
+    // Faster than this it would be a buzz.
+    if (now - _lastTick < 24) return;
+    _lastTick = now;
+    if (setting != null) return;
+    _sound(!stereo() ? PressSound.wheel : (volume ? PressSound.volume : PressSound.scroll));
   }
 
   @override
-  void press() {
+  void press({bool back = false}) {
     if (hapticsOn()) HapticFeedback.lightImpact();
-    _sound();
+    if (_since.elapsedMilliseconds - _lastKey < 80) return;
+    _sound(stereo() ? PressSound.key : (back ? PressSound.back : PressSound.press));
   }
 
-  void _sound() {
-    if (!clickOn()) return;
-    final now = _since.elapsedMilliseconds;
-    if (now - _last < 28 || now < _tapeUntil) return;
-    _last = now;
-    final click = _click;
-    if (click != null) return click.play(1);
-    if (_loading) return;
-    _loading = true;
-    _Sound.load('assets/click.wav', 3).then((c) => _click = c, onError: (Object e) {
-      debugPrint('Click sound is unavailable: $e');
+  @override
+  void keyDown() => _sound(PressSound.key);
+
+  @override
+  void keyUp() {
+    _lastKey = _since.elapsedMilliseconds;
+    _sound(PressSound.release);
+  }
+
+  @override
+  void sample(int level) {
+    switch (setting) {
+      case null:
+        return;
+      case SoundPart.tape:
+        _tape(TapeSound.stop, level / SoundPart.levels);
+      case final part:
+        final now = _since.elapsedMilliseconds;
+        if (now - _lastSample < 60) return;
+        _lastSample = now;
+        _play(PressSound.values.firstWhere((s) => s.part == part), level);
+    }
+  }
+
+  void _sound(PressSound what) {
+    if (clickOn()) _play(what, level(what.part));
+  }
+
+  void _play(PressSound what, int level) {
+    if (level <= 0) return;
+    final volume = level.clamp(0, SoundPart.levels) / SoundPart.levels;
+    // On Android each take needs a player of its own, so there are fewer.
+    final takes = !Platform.isAndroid ? 3 : (what == PressSound.wheel ? 2 : 1);
+    final asset = 'assets/${what.name}_${(_take = (_take + 1) % 3) % takes + 1}.wav';
+    final ready = _ready[asset];
+    if (ready != null) return ready.play(volume);
+    if (_sounds.containsKey(asset)) return;
+    // Too late for this one, but not for the next.
+    (_sounds[asset] = _Sound.load(asset)).then((s) => _ready[asset] = s, onError: (Object e) {
+      debugPrint('The sound of a press is unavailable: $e');
     });
   }
 
   @override
-  Future<void> tape(TapeSound sound, double volume) async {
+  void tape(TapeSound sound, double volume) =>
+      _tape(sound, tapeOn() ? volume * level(SoundPart.tape).clamp(0, SoundPart.levels) / SoundPart.levels : 0);
+
+  Future<void> _tape(TapeSound sound, double volume) async {
     final asked = ++_asked;
-    if (!tapeOn() || volume <= 0) return _onAir?.stop();
-    _tapeUntil = _since.elapsedMilliseconds + (sound == TapeSound.stop ? 200 : 1600);
+    if (volume <= 0) return _onAir?.stop();
     try {
-      final next = await (_tapes[sound] ??= _Sound.load(sound.asset, 1));
+      final next = await (_sounds[sound.asset] ??= _Sound.load(sound.asset));
       if (asked != _asked) return;
       _onAir?.stop();
       (_onAir = next).play(volume);
@@ -99,8 +191,7 @@ class DeviceFeedback implements WheelFeedback {
   @override
   void dispose() {
     _asked++;
-    _click?.dispose();
-    for (final s in _tapes.values) {
+    for (final s in _sounds.values) {
       s.then((s) => s.dispose()).ignore();
     }
   }
@@ -111,92 +202,51 @@ abstract interface class _Sound {
   void stop();
   void dispose();
 
-  /// [voices]: how many may be heard at once, where the system can do that.
-  static Future<_Sound> load(String asset, int voices) async {
-    if (Platform.isWindows) {
-      final data = await rootBundle.load(asset);
-      return _WindowsSound(Uint8List.fromList(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes)));
-    }
-    return _PlayerSound.load(asset, voices);
+  static Future<_Sound> load(String asset) async {
+    if (!Platform.isWindows) return _PlayerSound.load(asset);
+    final data = await rootBundle.load(asset);
+    return _WindowsSound(WindowsWav(Uint8List.fromList(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes))));
   }
 }
 
-/// Windows plays the wav straight from memory, which starts faster than a media player.
 class _WindowsSound implements _Sound {
-  _WindowsSound(this._bytes) {
-    final alloc = DynamicLibrary.open('kernel32.dll')
-        .lookupFunction<Pointer<Uint8> Function(Uint32, IntPtr), Pointer<Uint8> Function(int, int)>('LocalAlloc');
-    _wav = alloc(0, _bytes.length);
-    if (_wav == nullptr) throw StateError('no memory for the sound');
-    _wav.asTypedList(_bytes.length).setAll(0, _bytes);
-  }
-
-  final Uint8List _bytes;
-
-  // Lives as long as the app: Windows may still be reading it when a sound is cut short.
-  late final Pointer<Uint8> _wav;
+  _WindowsSound(this._wav);
+  final WindowsWav _wav;
   double _volume = 1;
-  final int Function(Pointer<Uint8>, Pointer<Void>, int) _play = DynamicLibrary.open('winmm.dll')
-      .lookupFunction<Int32 Function(Pointer<Uint8>, Pointer<Void>, Uint32), int Function(Pointer<Uint8>, Pointer<Void>, int)>(
-          'PlaySoundW');
-
-  static const _async = 0x1, _noDefault = 0x2, _memory = 0x4, _header = 44;
 
   @override
   void play(double volume) {
     if (volume != _volume) {
-      // Windows has no volume for a single sound, so the samples themselves are made softer.
       stop();
-      _volume = volume;
-      final from = ByteData.sublistView(_bytes), to = ByteData.sublistView(_wav.asTypedList(_bytes.length));
-      for (var i = _header; i + 1 < _bytes.length; i += 2) {
-        to.setInt16(i, (from.getInt16(i, Endian.little) * volume).round(), Endian.little);
-      }
+      _wav.scale(_volume = volume);
     }
-    _play(_wav, nullptr, _async | _noDefault | _memory);
+    WindowsVoices.instance.play(_wav);
   }
 
   @override
-  void stop() => _play(nullptr, nullptr, 0);
+  void stop() => WindowsVoices.instance.stop(_wav);
   @override
-  void dispose() => stop();
+  void dispose() => WindowsVoices.instance.close();
 }
 
 class _PlayerSound implements _Sound {
-  _PlayerSound(this._players);
-  final List<AudioPlayer> _players;
-  int _next = 0;
+  _PlayerSound(this._player);
+  final AudioPlayer _player;
 
-  static Future<_PlayerSound> load(String asset, int voices) async {
-    final players = [
-      for (var i = 0; i < voices; i++)
-        AudioPlayer(handleInterruptions: false, androidApplyAudioAttributes: false, handleAudioSessionActivation: false),
-    ];
-    for (final p in players) {
-      await p.setAsset(asset);
-    }
-    return _PlayerSound(players);
+  static Future<_PlayerSound> load(String asset) async {
+    final p = AudioPlayer(handleInterruptions: false, androidApplyAudioAttributes: false, handleAudioSessionActivation: false);
+    await p.setAsset(asset);
+    return _PlayerSound(p);
   }
 
   @override
   void play(double volume) {
-    final p = _players[_next];
-    _next = (_next + 1) % _players.length;
-    p.setVolume(volume).ignore();
-    p.seek(Duration.zero).then((_) => p.play()).ignore();
+    _player.setVolume(volume).ignore();
+    _player.seek(Duration.zero).then((_) => _player.play()).ignore();
   }
 
   @override
-  void stop() {
-    for (final p in _players) {
-      p.pause().ignore();
-    }
-  }
-
+  void stop() => _player.pause().ignore();
   @override
-  void dispose() {
-    for (final p in _players) {
-      p.dispose().ignore();
-    }
-  }
+  void dispose() => _player.dispose().ignore();
 }

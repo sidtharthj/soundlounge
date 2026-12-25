@@ -13,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:soundlounge/core/contracts.dart';
 import 'package:soundlounge/core/models.dart';
 import 'package:soundlounge/desktop/desktop_window.dart';
+import 'package:soundlounge/device/feedback.dart';
 import 'package:soundlounge/main.dart' as real;
 import 'package:soundlounge/screens/app.dart';
 import 'package:soundlounge/screens/deck.dart';
@@ -139,6 +140,22 @@ Future<void> _run(App app, String dir) async {
   say('and plays again', await until(moving, 12));
   await p.setLoop(LoopMode.off);
   _log('moves: ${moves.map((m) => m.name).join(', ')}');
+
+  // Every sound of the wheel, the knobs and the keys. One that cannot be played is reported by the app itself.
+  for (var i = 0; i < 3; i++) {
+    for (final part in SoundPart.values) {
+      app.feedback
+        ..setting = part
+        ..sample(1);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+  }
+  app.feedback.setting = null;
+  for (final act in [app.feedback.tick, app.feedback.press, app.feedback.keyDown, app.feedback.keyUp]) {
+    act();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+  }
+  _log('ok the sounds were played');
 
   // YouTube
   try {

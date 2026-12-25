@@ -44,7 +44,10 @@ screen ONLY for the playing marker and record/tape state. Text is always 100% in
 - Reels turn while playing. Honour reduced motion: no slide, marquee or reels.
 
 ## Input
-- Wheel: 24 detents per turn. Faster spinning accelerates lists of more than 30 rows. Haptic tick on Android; soft click sound optional.
+- Wheel: 24 detents per turn. Faster spinning accelerates lists of more than 30 rows. Haptic tick on Android.
+- Sound: small hard things touching. Presses are ceramic tiles, the wheel a nail along a tile's edge, the volume knob a metal
+  ratchet, the scroll knob a rounder detent; stereo keys sound going down and coming up. Three takes of each, none longer than
+  0.11 s, all synthesised. On at first on a computer, off on a phone.
 - MENU = back; long-press MENU = home. Centre = select. On Now playing, wheel = volume; centre toggles to seek.
 - Keyboard: arrows up/down = wheel, Enter = select, Esc/Backspace = back, Space = play/pause, Left/Right = previous/next,
   + and - = volume, / = search, F11 (also Control-Command-F on a Mac) = pocket size or full screen.
@@ -66,7 +69,7 @@ page, same song: switching never stops the music and never loses the place. It a
 - Up next: the queue stays in view below the picture, on the same screen.
 - With a tape in the deck, Now playing shows the deck in one half of the main display and its controls in the other. The picture
   then shows the song's cover.
-- Controls that turn and press: a large volume knob, a tuning knob that moves through the list (press to select, hold
+- Controls that turn and press: a large volume knob, a scroll knob that moves through the list (press to select, hold
   for options), transport keys, shuffle, repeat, like, sleep, back, and a row of preset keys for the home entries.
 - Nothing decorative may pretend to measure something: no level meters, because YouTube gives no sound levels.
 - Every feature of the pocket player can be reached, by mouse and by the same keys. F11 switches, and so do the
