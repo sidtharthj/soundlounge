@@ -43,6 +43,7 @@ Last updated: 25 Dec 2026. Version 2.1.0.
   Playing in the tray takes about 2% of one processor core and no graphics.
 - Android emulator, release build: update from 2.0.0 with the library kept, 40 s with the screen off, next with the screen off,
   YouTube (plays, docks, pauses on leaving), a new playlist after a forced stop. Screen off: about 2.5% of one core. Paused: nothing.
+- Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
 - A real phone, unplugging headphones, calls, vibration, battery use.
