@@ -22,8 +22,8 @@ Color lampOff(Skin s) => mix(s.shellShadow, _black, 0.55);
 
 /// Text cut into the front: the lower edge of each letter catches the light.
 void engrave(Canvas canvas, String text, Offset at, Color ink, double size,
-    {Alignment align = Alignment.center, double spacing = 0, Color? light}) {
-  final style = readingText(ink, size: size, bold: true, height: 1).copyWith(letterSpacing: spacing);
+    {Alignment align = Alignment.center, TextStyle? face, Color? light}) {
+  final style = face ?? printedText(ink, size: size);
   TextPainter lay(TextStyle style) =>
       TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
   final p = lay(style);
@@ -82,7 +82,9 @@ class FrontPainter extends CustomPainter {
     _deck(canvas, l.deck);
     final u = l.u;
     engrave(canvas, 'SoundLounge', Offset(l.bezels.first.left + 2 * u, l.lip * 0.52), skin.shellPrint, math.max(16, 19 * u),
-        align: Alignment.centerLeft, spacing: 0.4 * u, light: mix(skin.shell, _white, 0.2).withValues(alpha: 0.5));
+        align: Alignment.centerLeft,
+        face: readingText(skin.shellPrint, size: math.max(16, 19 * u), bold: true, height: 1).copyWith(letterSpacing: 0.4 * u),
+        light: mix(skin.shell, _white, 0.2).withValues(alpha: 0.5));
   }
 
   void _cabinet(Canvas canvas, Size size) {

@@ -263,7 +263,8 @@ class DesktopWindow with WidgetsBindingObserver implements Housing {
     _window.hide();
   }
 
-  void _quit() {
+  @override
+  void quit() {
     _leave();
     unawaited(ServicesBinding.instance.exitApplication(AppExitType.cancelable));
   }
@@ -477,7 +478,7 @@ class DesktopWindow with WidgetsBindingObserver implements Housing {
     final onTop = add('Always on top', _toggleOnTop, check: true);
     if (!tray) add('Minimise', minimise);
     menu.addSeparator();
-    add('Quit', _quit);
+    add('Quit', quit);
 
     void refresh() {
       final s = player.state.value, loaded = s.current != null;

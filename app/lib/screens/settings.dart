@@ -12,8 +12,9 @@ import '../device/wheel_list.dart';
 import '../device/wheel_math.dart';
 import '../stereo/stereo_scope.dart';
 import 'app.dart';
+import 'update.dart';
 
-const appVersion = '2.4.0';
+const appVersion = '2.5.0';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -28,7 +29,7 @@ class SettingsScreen extends StatelessWidget {
     }
 
     return ListenableBuilder(
-      listenable: lib,
+      listenable: Listenable.merge([lib, app.updates?.state]),
       builder: (_, _) => WheelList(rows: [
         WheelRow('Color', detail: Skin.at(lib.setting('skin', 0)).name, chevron: true, onSelect: () => open('Color', const SkinScreen())),
         toggle('Button sounds', 'click', app.pressSoundsAtFirst),
@@ -36,6 +37,11 @@ class SettingsScreen extends StatelessWidget {
         WheelRow('Sound volume', chevron: true, onSelect: () => open('Sound volume', const SoundScreen())),
         if (app.system.hasHaptics) toggle('Vibration', 'haptics', true),
         toggle('Pixel covers', 'pixelArt', true),
+        if (app.updates case final updates?)
+          WheelRow('Updates',
+              detail: updates.state.value.next == null ? null : '${updates.state.value.next!.version} is out',
+              chevron: true,
+              onSelect: () => open('Updates', const UpdateScreen())),
         WheelRow('Backup', chevron: true, onSelect: () => open('Backup', const BackupScreen())),
         WheelRow('Controls', chevron: true, onSelect: () => open('Controls', const ControlsScreen())),
         WheelRow('About', chevron: true, onSelect: () => open('About', const AboutScreen())),
@@ -281,7 +287,7 @@ class CreditsScreen extends StatelessWidget {
   Widget build(BuildContext context) => PlainPage([
         ('Songs', 'Every song belongs to its artist. $optionsHint on a song and choose credit to see its page.'),
         ('YouTube', 'Songs play in YouTube\'s own player, under YouTube\'s terms of service. SoundLounge is not made or approved by YouTube.'),
-        ('Typefaces', 'Pixelify Sans by Stefie Justprince and Atkinson Hyperlegible by the Braille Institute, both under the SIL Open Font License.'),
+        ('Typefaces', 'Pixelify Sans by Stefie Justprince, Atkinson Hyperlegible by the Braille Institute and Righteous by Astigmatic, all under the SIL Open Font License.'),
       ]);
 }
 

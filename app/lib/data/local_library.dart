@@ -428,7 +428,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
   // Backup
 
   /// Settings about this device only: its account, window and tray, and the queue it was playing.
-  static bool _staysHere(String key) => const ['account.', 'window', 'tray', 'player'].any(key.startsWith);
+  static bool _staysHere(String key) => const ['account.', 'window', 'tray', 'player', 'updateTold'].any(key.startsWith);
 
   @override
   String exportBackup() => jsonEncode({

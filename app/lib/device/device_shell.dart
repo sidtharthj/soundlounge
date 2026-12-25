@@ -68,6 +68,9 @@ abstract interface class Housing {
   void minimise();
   void close();
 
+  /// Ends the app, also where [close] would let it play on.
+  void quit();
+
   /// Makes the device at least [least] for as long as something needs it, then gives it its size back.
   void enlarge(Size least);
   void shrinkBack();

@@ -42,6 +42,18 @@ jobs:
           grep '^CHECK' music.txt
           ! grep -q '^CHECK FAILED' music.txt
           grep -q '^CHECK done' music.txt
+      # The app takes itself for an older version, fetches the newest release, opens it and closes.
+      - run: flutter build macos --release --no-pub -t tool/update_check.dart
+      - name: Update it
+        run: |
+          APP=$(ls -d build/macos/Build/Products/Release/*.app)
+          "$APP/Contents/MacOS/"* > update.txt 2>&1 &
+          for i in $(seq 1 24); do sleep 5; ls -d /Volumes/SoundLounge*/*.app 2>/dev/null && break; done
+          sleep 8; screencapture -x update.png
+          grep '^CHECK' update.txt
+          ! grep -q '^CHECK FAILED' update.txt
+          ls -d /Volumes/SoundLounge*/*.app
+          ! pgrep -fl "Contents/MacOS" | grep -i soundlounge
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -49,6 +61,8 @@ jobs:
           path: |
             app/music*.png
             app/music.txt
+            app/update.png
+            app/update.txt
           if-no-files-found: ignore
   build:
     runs-on: macos-latest

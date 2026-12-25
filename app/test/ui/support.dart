@@ -30,6 +30,7 @@ Future<void> loadFonts() async {
 
   await add('Pocket Digits', ['assets/fonts/PocketDigits.ttf']);
   await add('Pixelify Sans', ['assets/fonts/PixelifySans.ttf']);
+  await add('Righteous', ['assets/fonts/Righteous-Regular.ttf']);
   await add('Atkinson Hyperlegible',
       ['assets/fonts/AtkinsonHyperlegible-Regular.ttf', 'assets/fonts/AtkinsonHyperlegible-Bold.ttf']);
   await add('Yu Gothic UI', ['C:/Windows/Fonts/YuGothR.ttc']);

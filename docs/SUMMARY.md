@@ -1,16 +1,26 @@
 # SoundLounge Pocket: summary
-Last updated: 25 Dec 2026. Version 2.4.0.
+Last updated: 25 Dec 2026. Version 2.5.0.
 
 ## Where things are
 - The app is in `app/`. It replaced SoundLounge 1.x, which stays in the git history up to `3ab709c`.
 - Installers land in `packaging/out/` (not in git). The Mac app is built by GitHub: `.github/workflows/mac.yml`.
 - Product idea and rules: `docs/PRODUCT.md`. Design: `docs/DESIGN.md`.
 
+## New in 2.5
+- **Updates in the app** (`lib/update/`). It asks GitHub for the newest release after the start and once a day, says so once, and
+  **Settings > Updates** fetches, checks and installs it. Windows: the setup waits for the app to close, replaces it and opens it again.
+  Android: the system asks. Mac: the sandboxed app may not replace itself, so it opens the disk image and the user drags the app over.
+  Only release builds look. Every release needs its three files, named as before, or that system finds no update.
+- **Sounds** for the wheel, the knobs, the stereo's keys and presses (`app/assets/make_presses.py`), each with a level in
+  **Settings > Sound volume**. On at first on computers, off on phones. Windows plays several at once (`windows_voices.dart`).
+- Putting a tape in and turning it over sound like a real deck: separate touches of plastic, measured from a recording and rebuilt.
+- The stereo's right-hand knob is called Scroll. Keys, knob names and MENU are printed in Righteous, with its letters set apart.
+
 ## New in 2.4
 - **The cassette deck** (`lib/screens/deck.dart`, drawn by `deck_view.dart`). Playing a tape puts it in the deck: it slides in, the door
   shuts, the reels wind while it plays. Side swap and rewind are on Now playing, on the stereo beside the deck, and next to a video.
   With repeat on, the player waits while the tape rewinds (`Player.beforeRepeat`). A tape is never shuffled.
-- The deck's four sounds are made by `app/assets/make_tape.py`; nothing is recorded. **Settings > Tape sounds** turns them off.
+- The deck's sounds are made by `app/assets/make_tape.py`; nothing is recorded. **Settings > Tape sounds** turns them off.
 - YouTube's picture makes way for the deck while the tape is handled and once a side has ended. Nothing plays then.
 - **Search while typing:** five songs, 0.45 s after the last letter. After YouTube refuses one, it waits until the user presses Enter.
 - **Back** is in the title strip of every page and the last row of every list. Choosing something no longer leaves the page.

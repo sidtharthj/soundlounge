@@ -65,7 +65,7 @@ abstract interface class Library implements Listenable {
   String? localPath(String trackId);
 
   /// Settings: 'searches' (String), 'skin' (int), 'click' (bool), 'haptics' (bool), 'pixelArt' (bool), 'tapeSound' (bool), 'volume' (double),
-  /// 'level_' and the name of a SoundPart (int).
+  /// 'level_' and the name of a SoundPart (int), 'updateLook' (bool), 'updateTold' (String).
   T setting<T extends Object>(String key, T fallback);
   Future<void> setSetting(String key, Object value);
 

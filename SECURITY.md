@@ -14,8 +14,12 @@ the maintainer can read. Do not put the details in a public issue. Only the late
 - **What others send you.** Mixtape codes and backups are checked for size and content. The app rebuilds the
   addresses in them from the video's id, so they cannot send you, or the app, anywhere else. A file that calls
   itself a song but is a list of addresses is not opened.
-- **The connection.** HTTPS only. The app itself talks to YouTube and to nobody else, and it has no usage
-  statistics or adverts of its own. YouTube's player sees what Google's player sees on any website.
+- **The connection.** HTTPS only. The app itself talks to YouTube, and to GitHub to ask for a newer version, which can be
+  turned off. It has no usage statistics or adverts of its own. YouTube's player sees what Google's player sees on any website.
+
+- **Updates.** The app only takes a new version from this repository's releases, over HTTPS, and only when the file
+  has the length and the SHA-256 that GitHub gives for it. Nothing is installed until you press the button. Android
+  also insists on the same signing key. Whoever can publish releases here can reach every copy that is updated.
 
 ## What it does not protect
 

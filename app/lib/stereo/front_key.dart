@@ -13,7 +13,7 @@ import 'front_painter.dart' show lampOff;
 /// Printed on a key, drawn rather than typed.
 enum Print { previous, play, next, heart, shuffle, repeat, repeatOne, moon, more, back, home }
 
-TextStyle keyStyle(Color ink, double size) => readingText(ink, size: size, bold: true, height: 1.12);
+TextStyle keyStyle(Color ink, double size) => printedText(ink, size: size, height: 1.12);
 
 /// The largest size from [least] to [most] at which each of [words] fits in [width], or null when none does.
 double? keyText(Iterable<String> words, double width, {required double least, required double most}) {

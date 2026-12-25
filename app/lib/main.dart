@@ -17,14 +17,18 @@ import 'desktop/desktop_window.dart';
 import 'device/dithered_art.dart';
 import 'screens/app.dart';
 import 'screens/device_app.dart';
+import 'screens/settings.dart' show appVersion;
 import 'screens/system.dart';
+import 'screens/update.dart';
+import 'update/installers.dart';
+import 'update/updater.dart';
 import 'source/youtube_source.dart';
 import 'youtube/youtube_player.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    for (final font in const ['Pixelify Sans', 'Atkinson Hyperlegible']) {
+    for (final font in const ['Pixelify Sans', 'Atkinson Hyperlegible', 'Righteous']) {
       final file = 'assets/OFL-${font.replaceAll(' ', '')}.txt';
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString(file));
     }
@@ -45,6 +49,14 @@ Future<App> compose() async {
   }
 }
 
+/// Only the released app updates itself: a build made from the code would be replaced by an older one.
+Updater? _updater() {
+  final installer = systemInstaller();
+  return installer == null || !kReleaseMode
+      ? null
+      : Updater(current: Version.parse(appVersion)!, installer: installer, folder: updateFolder);
+}
+
 Future<App> _composeWith(JustAudioEngine engine) async {
   final support = await getApplicationSupportDirectory();
   final lib = await LocalLibrary.open(dir: Directory(p.join(support.path, 'library')));
@@ -63,6 +75,7 @@ Future<App> _composeWith(JustAudioEngine engine) async {
     system: const DeviceSystem(),
     art: ArtStore(),
     youtube: youtube,
+    updates: _updater(),
   );
 }
 
@@ -77,6 +90,7 @@ class _RootState extends State<Root> {
   App? _app;
   Object? _error;
   AppLifecycleListener? _life;
+  UpdateWatch? _watch;
 
   @override
   void initState() {
@@ -100,6 +114,7 @@ class _RootState extends State<Root> {
 
   @override
   void dispose() {
+    _watch?.dispose();
     _life?.dispose();
     super.dispose();
   }
@@ -108,7 +123,9 @@ class _RootState extends State<Root> {
     try {
       final app = await widget.start();
       attachDesktop(app);
-      if (mounted) setState(() => _app = app);
+      if (!mounted) return;
+      _watch = UpdateWatch(app);
+      setState(() => _app = app);
     } catch (e, st) {
       debugPrint('Start-up failed: $e\n$st');
       if (mounted) setState(() => _error = e);

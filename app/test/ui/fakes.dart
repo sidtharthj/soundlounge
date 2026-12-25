@@ -9,6 +9,7 @@ import 'package:soundlounge/core/models.dart';
 import 'package:soundlounge/device/dithered_art.dart';
 import 'package:soundlounge/device/feedback.dart';
 import 'package:soundlounge/screens/app.dart';
+import 'package:soundlounge/update/updater.dart';
 import 'package:soundlounge/youtube/youtube_stage.dart';
 
 Track song(int n, String title, String artist, int seconds, {String source = 'youtube', String? art}) => Track(
@@ -272,7 +273,8 @@ class FakeSystem implements SystemPort {
 }
 
 class Rig {
-  Rig({this.youtube, this.feedback});
+  Rig({this.youtube, this.feedback, this.updates});
+  final Updater? updates;
   final WheelFeedback? feedback;
   final YouTubeStage? youtube;
   final library = FakeLibrary(), music = FakeMusic(), player = FakePlayer(), system = FakeSystem();
@@ -284,6 +286,7 @@ class Rig {
     art: ArtStore(load: (url) async => Uint8List.fromList(await File('test/ui/covers/${url.split(':').last}').readAsBytes())),
     feedback: feedback ?? NoFeedback(),
     youtube: youtube,
+    updates: updates,
   );
 
   /// A library that has been in use for a while.

@@ -30,8 +30,11 @@ SOUNDS = {
     "release": (0.055, 0.38, [(1760, 220, 1.0), (2940, 290, 0.6), (4700, 420, 0.3)], (300, 130, 0.5), 0.35, None),
 }
 
+# Presses are touched with a fingertip, so their edge is rounded off. The wheel and the knobs stay crisp.
+ROUNDED = {"press", "back", "key", "release"}
 
-def take(seconds, tones, knock, noise, again, rnd):
+
+def take(seconds, tones, knock, noise, again, rnd, rounded):
     out = [0.0] * int(RATE * seconds)
     detune = 1 + rnd.uniform(-0.03, 0.03)
 
@@ -44,20 +47,26 @@ def take(seconds, tones, knock, noise, again, rnd):
             f, d, a = knock
             v += a * math.sin(2 * math.pi * f * (1 + 0.5 * math.exp(-t * 300)) * t) * math.exp(-t * d)
             hiss = 0.35 * hiss + 0.65 * rnd.uniform(-1, 1)
-            v += noise * hiss * math.exp(-t * 1300)
+            v += (0.45 if rounded else 1) * noise * hiss * math.exp(-t * 1300)
             # Not from nothing to everything at once, which crackles.
-            out[j] += level * v * min(1.0, t * 6000)
+            out[j] += level * v * min(1.0, t * (2500 if rounded else 6000))
 
     contact(0.0, 1.0)
     if again:
         contact(again[0] * rnd.uniform(0.85, 1.2), again[1])
+    if rounded:
+        # Everything above about 2.6 kHz becomes gradually softer.
+        k, held = 1 - math.exp(-2 * math.pi * 2600 / RATE), 0.0
+        for j, v in enumerate(out):
+            held += k * (v - held)
+            out[j] = held
     return out
 
 
 for name, (seconds, peak, tones, knock, noise, again) in SOUNDS.items():
     for n in (1, 2, 3):
         rnd = random.Random(f"{name}{n}")
-        out = take(seconds, tones, knock, noise, again, rnd)
+        out = take(seconds, tones, knock, noise, again, rnd, name in ROUNDED)
         k, fade = peak * rnd.uniform(0.9, 1.0) / max(map(abs, out)), RATE * seconds * 0.25
         data = [int(v * k * min(1.0, (len(out) - i) / fade) * 32767) for i, v in enumerate(out)]
         with wave.open(str(HERE / f"{name}_{n}.wav"), "wb") as w:

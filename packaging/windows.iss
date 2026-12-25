@@ -3,7 +3,7 @@
 #ifndef Bundle
   #define Bundle "..\app\build\windows\x64\runner\Release"
 #endif
-#define AppVersion "2.4.0"
+#define AppVersion "2.5.0"
 
 [Setup]
 ; New id on purpose: this is a separate app from the old Sound Lounge 1.x.
@@ -46,10 +46,34 @@ Name: "{autodesktop}\SoundLounge"; Filename: "{app}\soundlounge.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\soundlounge.exe"; Description: "Open SoundLounge"; Flags: nowait postinstall skipifsilent
+; The app started this to update itself, see app/lib/update/installers.dart.
+Filename: "{app}\soundlounge.exe"; Flags: nowait; Check: IsUpdate
 
 ; The library in %APPDATA%\SoundLounge (likes, playlists, tapes, own files) is kept on uninstall.
 
 [Code]
+const
+  Running = 'SoundLoungePocket.SingleInstance';
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+// The app closes as soon as it has started this. Writing its library down can take a few seconds.
+function InitializeSetup: Boolean;
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while IsUpdate and CheckForMutexes(Running) and (Waited < 20000) do
+  begin
+    Sleep(200);
+    Waited := Waited + 200;
+  end;
+  Result := True;
+end;
+
 // Versions up to 2.2 let the user choose a folder, which may hold other programs' files too.
 function InOwnFolder: Boolean;
 begin

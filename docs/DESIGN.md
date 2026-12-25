@@ -27,6 +27,8 @@ screen ONLY for the playing marker and record/tape state. Text is always 100% in
 ## Type
 - Pixel face for menu rows, headings, clock, numbers: Pixelify Sans (bundled, OFL). Rows 20-22, now-playing title 24-26.
 - Reading face for artist lines, notes, help and errors: Atkinson Hyperlegible (bundled, OFL). Never below 14.
+- Printed face for keys, knob names and MENU: Righteous (bundled, OFL), its letters set 7% of the size apart so that they do not run
+  together.
 - Titles in other scripts must fall back to system fonts, never boxes.
 - Sentence case. Only the wheel's MENU print is capitals.
 

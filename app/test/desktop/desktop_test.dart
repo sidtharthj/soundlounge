@@ -25,6 +25,8 @@ class FakeHousing implements Housing {
   @override
   void minimise() => calls.add('minimise');
   @override
+  void quit() {}
+  @override
   void close() => calls.add('close');
   @override
   final ValueNotifier<bool> big = ValueNotifier(false);

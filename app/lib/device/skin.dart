@@ -118,6 +118,18 @@ TextStyle readingText(Color color, {double size = 15, bool bold = false, double 
       letterSpacing: 0,
     );
 
+/// Printed on keys, knobs and the wheel. Its letters sit close by nature, so they are set apart: run together they are
+/// hard to read with poor eyesight.
+TextStyle printedText(Color color, {required double size, double height = 1}) => TextStyle(
+      fontFamily: 'Righteous',
+      fontFamilyFallback: _fallback,
+      fontSize: size,
+      height: height,
+      color: color,
+      decoration: TextDecoration.none,
+      letterSpacing: size * 0.07,
+    );
+
 /// 3:07, or 1:02:09 for long recordings.
 String clock(Duration d) {
   final s = math.max(0, d.inSeconds);

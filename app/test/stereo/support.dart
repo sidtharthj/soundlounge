@@ -27,6 +27,8 @@ class BigHousing implements Housing {
   @override
   void minimise() => calls.add('minimise');
   @override
+  void quit() {}
+  @override
   void close() => calls.add('close');
   @override
   void enlarge(Size least) => calls.add('enlarge');

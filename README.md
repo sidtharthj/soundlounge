@@ -67,6 +67,8 @@ and the covers are redrawn dot by dot to match.
 | **Sleep timer** | 10 to 90 minutes, and the music stops |
 | **Your account, or none** | Play as a guest, or sign in with YouTube on Google's own page |
 | **Media keys** | Headset buttons, lock screen and keyboard all work |
+| **Real buttons** | The wheel, the knobs and every key have a sound and a volume of their own |
+| **Updates** | A new version is found, fetched and installed from inside the app |
 | **Backup** | Everything you made, in one file, to take along |
 | **Private** | No tracking and no adverts of its own. Your library stays on your device |
 
@@ -77,6 +79,8 @@ and the covers are redrawn dot by dot to match.
 | **Windows** | [Download](https://github.com/sidtharthj/soundlounge/releases/latest) the `setup.exe` and open it. If Windows asks: **More info > Run anyway** |
 | **Android** | [Download](https://github.com/sidtharthj/soundlounge/releases/latest) the `.apk` on your phone and open it |
 | **Mac** | [Download](https://github.com/sidtharthj/soundlounge/releases/latest) the `.dmg`, drag the app to Applications, and allow it once under **System Settings > Privacy & Security** |
+
+From 2.5 on, new versions come through **Settings > Updates**.
 
 <details>
 <summary><b>Keys</b></summary>

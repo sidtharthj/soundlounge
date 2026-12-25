@@ -286,8 +286,7 @@ class _PrintPainter extends CustomPainter {
     final menu = TextPainter(
       text: TextSpan(
           text: 'MENU',
-          style: readingText(skin.wheelPrint, size: math.max(12, r * 0.095), bold: true, height: 1)
-              .copyWith(letterSpacing: r * 0.012)),
+          style: printedText(skin.wheelPrint, size: math.max(12, r * 0.1)).copyWith(letterSpacing: r * 0.012)),
       textDirection: TextDirection.ltr,
     )..layout();
     menu.paint(canvas, c + Offset(-menu.width / 2, -r * _print - menu.height / 2));

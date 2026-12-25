@@ -251,8 +251,8 @@ class _Deck extends StatelessWidget {
         final entries = homeEntries(app), here = _where(app.nav, entries);
         // One size for a whole row. Short names where the keys are narrow.
         final perRow = l.tall ? (entries.length + 1) ~/ 2 : entries.length;
-        final room = (l.keys.width + gap) / perRow - gap - 11 * u, least = math.max(13.0, 14 * u), most = least * 1.16 * grow;
-        final long = keyText(entries.map((e) => e.long), room, least: least, most: most);
+        final room = (l.keys.width + gap) / perRow - gap - 15 * u, least = math.max(13.0, 14 * u), most = least * 1.16 * grow;
+        final long = keyText(entries.map((e) => e.long), room, least: math.max(13.0, 13 * u), most: most);
         final named = long ?? keyText(entries.map((e) => e.short ?? e.title), room, least: 12, most: most) ?? 12;
         final side = l.tall ? (l.keys.width + gap) / 7 - gap : l.keys.width * 0.36 / 4 - gap;
         final signed = keyText(const ['Shuffle', 'Options'], side - 11 * u, least: 12, most: least * grow) ?? 12;

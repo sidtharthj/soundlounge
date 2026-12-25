@@ -72,7 +72,7 @@ class TapeDeck {
   }
 
   static Duration lengthOf(DeckMove move, double from) => switch (move) {
-        DeckMove.load => const Duration(milliseconds: 1450),
+        DeckMove.load => const Duration(milliseconds: 1800),
         DeckMove.turn => const Duration(milliseconds: 1650),
         DeckMove.rewind => Duration(milliseconds: 700 + (1700 * from).round()),
       };

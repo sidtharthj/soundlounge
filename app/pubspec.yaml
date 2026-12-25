@@ -1,7 +1,7 @@
 name: soundlounge
 description: A pocket YouTube music player with a click wheel and mixtapes.
 publish_to: none
-version: 2.4.0+5
+version: 2.5.0+6
 
 environment:
   sdk: ^3.10.0
@@ -46,6 +46,9 @@ flutter:
     - family: Pixelify Sans
       fonts:
         - asset: assets/fonts/PixelifySans.ttf
+    - family: Righteous
+      fonts:
+        - asset: assets/fonts/Righteous-Regular.ttf
     - family: Atkinson Hyperlegible
       fonts:
         - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf

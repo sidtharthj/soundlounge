@@ -15,6 +15,7 @@ import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/feedback.dart';
 import '../device/wheel_input.dart';
+import '../update/updater.dart';
 import '../youtube/stage_layout.dart' show stageShowing;
 import '../youtube/youtube_stage.dart';
 import 'deck.dart';
@@ -66,6 +67,7 @@ class App {
     required this.system,
     required this.art,
     this.youtube,
+    this.updates,
     WheelFeedback? feedback,
   }) {
     nav = DeviceNav('Home', (_) => const HomeScreen());
@@ -90,6 +92,9 @@ class App {
 
   /// Null where it is not available, as in most tests.
   final YouTubeStage? youtube;
+
+  /// Null where the app cannot update itself, as in most tests.
+  final Updater? updates;
   late final DeviceNav nav;
   late final WheelInput input;
   late final WheelFeedback feedback;
