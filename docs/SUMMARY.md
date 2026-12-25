@@ -1,5 +1,5 @@
 # SoundLounge Pocket: summary
-Last updated: 25 Dec 2026. Version 2.5.0.
+Last updated: 26 Dec 2026. Version 2.5.0.
 
 ## Where things are
 - The app is in `app/`. It replaced SoundLounge 1.x, which stays in the git history up to `3ab709c`.
@@ -14,6 +14,7 @@ Last updated: 25 Dec 2026. Version 2.5.0.
 - **Sounds** for the wheel, the knobs, the stereo's keys and presses (`app/assets/make_presses.py`), each with a level in
   **Settings > Sound volume**. On at first on computers, off on phones. Windows plays several at once (`windows_voices.dart`).
 - Putting a tape in and turning it over sound like a real deck: separate touches of plastic, measured from a recording and rebuilt.
+- A tape fills its holder in every window size. In 2.4 it was drawn too small at most of them, and sat in a corner.
 - The stereo's right-hand knob is called Scroll. Keys, knob names and MENU are printed in Righteous, with its letters set apart.
 
 ## New in 2.4

@@ -126,6 +126,41 @@ void main() {
     await wait(t, 5000);
   });
 
+  testWidgets('the tape fills its holder at every size', (t) async {
+    final r = Rig()..fill();
+    await show(t, r);
+    openTape(r.app, 'a');
+    await settle(t);
+    await t.tap(find.text('Play side A'));
+    await wait(t, 2000);
+    expect(r.app.deck.loaded, isNotNull);
+    final skin = SkinScope.of(t.element(find.byType(DeckView)));
+    // Every quarter of a dot a deck can have, from the smallest window to a large screen.
+    for (var dot = 1.0; dot <= 6; dot += 0.25) {
+      await t.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: SkinScope(
+            skin: skin,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                child: DeckView(app: r.app, size: Size(112 * dot, 72 * dot)),
+              ),
+            ),
+          ),
+        ),
+      ));
+      final deck = t.getRect(find.byType(DeckView)), tape = t.getRect(find.byType(Cassette));
+      expect(deck.size, Size(112 * dot, 72 * dot));
+      expect(tape, Rect.fromLTWH(10 * dot, 7 * dot, 92 * dot, 56 * dot), reason: 'dots of $dot');
+    }
+  });
+
   testWidgets('YouTube\'s picture steps aside for the deck, and is not loaded again', (t) async {
     final stage = FakeStage(), r = Rig(youtube: stage)..fill();
     final m = r.library.mixtapes.first;

@@ -19,6 +19,7 @@ class Cassette extends StatefulWidget {
     this.turning = false,
     this.rewinding = false,
     this.width = 276,
+    this.dot,
   });
 
   final String title;
@@ -34,8 +35,10 @@ class Cassette extends StatefulWidget {
   final bool rewinding;
   final double width;
 
-  /// Dots across.
-  static const wide = _w;
+  /// The size of a dot where something else has settled it, as the deck does. Otherwise it follows from [width].
+  final double? dot;
+
+  /// Dots across and down.
   static const _w = 92, _h = 56;
   static double widthFor(double width) => _dot(width) * _w;
   static double heightFor(double width) => _dot(width) * _h;
@@ -80,7 +83,7 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context);
-    final dot = Cassette._dot(widget.width);
+    final dot = widget.dot ?? Cassette._dot(widget.width);
     final pen = penOn(widget.label);
     return Semantics(
       label: 'Tape ${widget.title}, side ${widget.side}, ${widget.minutes} minutes',

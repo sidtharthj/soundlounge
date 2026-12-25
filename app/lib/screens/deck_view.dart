@@ -150,7 +150,7 @@ class DeckView extends StatelessWidget {
                             label: tapeLabel(on.tape.labelColor),
                             side: sideName(back ? otherSide(on.side) : on.side),
                             minutes: on.tape.minutes,
-                            width: dot * Cassette.wide,
+                            dot: dot,
                             // In steps the eye can follow, not at every tick of the player.
                             wound: m == null
                                 ? (app.deck.wound * 400).round() / 400
