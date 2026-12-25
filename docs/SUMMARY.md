@@ -49,6 +49,9 @@ Last updated: 25 Dec 2026. Version 2.3.0.
 - 2.3: 410 automated tests pass, analyzer clean. An independent review found 11 faults; all are fixed.
 - 2.3 on Windows, 1920x1080 at 125%, in the real window (debug build): filling the screen and back to the same place by key,
   button and system shortcut, minimised, hidden and closed while large. A YouTube song played on through six switches.
+- 2.3 on Windows, release build: a YouTube song played on into the stereo and back, and the window returned to its place.
+- 2.3, Android emulator, release build: update from 2.2 with the library kept, a YouTube song, an own file in the background,
+  headset and media keys, and the notification's pause button.
 - 2.2: 299 automated tests pass, analyzer clean. Tests of removed features went with them.
 - 2.2 on Windows, 1920x1080 at 125%: starts at 261x408, remembers its place.
 - 2.2, YouTube on Windows: all 20 well-known songs played at the starting size.
@@ -59,11 +62,11 @@ Last updated: 25 Dec 2026. Version 2.3.0.
   Playing in the tray takes about 2% of one processor core and no graphics.
 - 2.1, Android emulator, release build: update from 2.0.0 with the library kept, 40 s with the screen off, next with the screen off,
   YouTube (plays, docks, pauses on leaving), a new playlist after a forced stop. Screen off: about 2.5% of one core. Paused: nothing.
+- 2.3, Mac, on GitHub's computer: builds and starts.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
 - 2.3 on the Mac: the full screen, its animation, and typing after coming back. GitHub builds the app and starts it, no more.
-- 2.3 on Android: the notification's buttons and headset keys, since two parts are closed to other apps now.
 - A real phone, unplugging headphones, calls, vibration, battery use.
 - Mac: playing music, dragging and resizing, menu bar icon, sign-in, own files.
 - Windows: clicking through the tray menu, other display scalings, a second monitor.

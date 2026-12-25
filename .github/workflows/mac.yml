@@ -43,6 +43,13 @@ jobs:
           screencapture -x shot.png || true
           pgrep -fl "Contents/MacOS" | grep -i soundlounge
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i soundlounge && exit 1 || true
+      - name: Fill the screen and go back
+        run: |
+          press() { osascript -e 'tell application "System Events" to keystroke "f" using {control down, command down}'; sleep 5; }
+          osascript -e 'tell application "SoundLounge" to activate'; sleep 2
+          press && screencapture -x full.png
+          press && screencapture -x back.png
+          pgrep -fl "Contents/MacOS" | grep -i soundlounge
       - name: Make the disk image
         if: always()
         run: |
@@ -55,5 +62,5 @@ jobs:
           name: SoundLounge-macos
           path: |
             app/SoundLounge-macos.dmg
-            app/shot.png
+            app/*.png
           if-no-files-found: ignore
