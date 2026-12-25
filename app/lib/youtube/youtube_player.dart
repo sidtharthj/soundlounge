@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -355,6 +356,9 @@ class YouTubePlayer implements YouTubeStage, AudioEngine {
         if (ok ?? false) _drop();
         onDone(ok);
       });
+
+  @override
+  SignInWindow? signInWindow() => Platform.isWindows ? BrowserSignIn(onSignedIn: _drop) : null;
 
   @override
   Future<void> signOut() async {

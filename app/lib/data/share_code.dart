@@ -28,7 +28,7 @@ final _noise = RegExp('[\\s\u200b-\u200f\u2060\ufeff]+');
 String encodeShareCode(Mixtape m) {
   List<Object?> pack(List<Track> side) => [
         for (final t in side)
-          if (t.source != 'file') _pack(t),
+          if (!t.isFile) _pack(t),
       ];
   final json = utf8.encode(jsonEncode({
     't': m.title,
@@ -126,7 +126,11 @@ Track _unpack(Object? row) {
     'id': at(0), 'title': at(1), 'artist': at(2), 'ms': at(3), //
     'album': at(4), 'art': at(5), 'link': at(6), 'license': at(7),
   });
-  if (t.source == 'file') throw const FormatException('file tracks cannot be shared');
+  if (t.isFile) throw const FormatException('file tracks cannot be shared');
+  if (!t.isKnown) {
+    throw const AppFailure(
+        FailureKind.badLink, 'This tape has songs from a service this app no longer has, so it cannot be added.');
+  }
   return t;
 }
 

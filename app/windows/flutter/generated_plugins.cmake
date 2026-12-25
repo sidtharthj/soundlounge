@@ -3,7 +3,6 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  app_links
   media_kit_libs_windows_audio
   url_launcher_windows
   webview_all_windows

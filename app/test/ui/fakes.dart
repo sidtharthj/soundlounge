@@ -11,18 +11,17 @@ import 'package:soundlounge/device/feedback.dart';
 import 'package:soundlounge/screens/app.dart';
 import 'package:soundlounge/youtube/youtube_stage.dart';
 
-Track song(int n, String title, String artist, int seconds, {String source = 'audius', String? art, String? license}) => Track(
+Track song(int n, String title, String artist, int seconds, {String source = 'youtube', String? art}) => Track(
       id: '$source:$n',
       title: title,
       artist: artist,
       duration: Duration(seconds: seconds),
       artUrl: art,
       link: source == 'file' ? r'C:\Music\song.mp3' : 'https://example.org/songs/$n',
-      license: license,
     );
 
 final songs = [
-  song(1, 'Last bus home', 'Marlo Finch', 222, art: 'cover:night.jpg', license: 'CC BY-NC 4.0'),
+  song(1, 'Last bus home', 'Marlo Finch', 222, art: 'cover:night.jpg'),
   song(2, 'Harbour lights and other things we never got round to saying', 'The Quiet Ferry Orchestra of North Bay', 341, art: 'cover:dawn.jpg'),
   song(3, '夜の電車', '青い窓', 198),
   song(4, 'Paper kites', 'Oona Vale', 175),
@@ -34,12 +33,7 @@ final songs = [
   song(10, 'Low tide', 'Sable Coast', 412),
 ];
 
-class FakeSource implements MusicSource {
-  FakeSource(this.key, this.name, {this.canDownload = true});
-  @override
-  final String key, name;
-  @override
-  final bool canDownload;
+class FakeMusic implements MusicSource {
   Future<List<Track>> Function(String q)? onSearch;
   AppFailure? failure;
 
@@ -51,35 +45,18 @@ class FakeSource implements MusicSource {
   }
 
   @override
+  bool ownsLink(Uri uri) => uri.host.endsWith('youtube.com');
+  @override
   Future<({String title, List<Track> tracks})> openLink(String link) async => (title: 'A shared list', tracks: songs);
   @override
   Future<List<Track>> related(Track seed) async => songs.where((t) => t != seed).toList();
   @override
-  Future<AudioStreamRef> resolveAudio(String trackId) => throw UnimplementedError();
-  @override
-  Stream<List<int>> readAudio(AudioStreamRef ref, {int start = 0, int? end}) => throw UnimplementedError();
-  @override
   void close() {}
-}
-
-class FakeSources implements SourceRegistry {
-  final audius = FakeSource('audius', 'Audius'), archive = FakeSource('archive', 'Internet Archive');
-  final youtube = FakeSource('youtube', 'YouTube', canDownload: false), file = FakeSource('file', 'My files', canDownload: false);
-  @override
-  List<MusicSource> get all => [audius, archive, youtube, file];
-  @override
-  MusicSource of(String id) => all.firstWhere((s) => id.startsWith('${s.key}:'));
-  @override
-  MusicSource? forLink(String link) => link.contains('youtube.com')
-      ? youtube
-      : link.contains('audius.co')
-          ? audius
-          : null;
 }
 
 class FakeLibrary extends ChangeNotifier implements Library {
   @override
-  List<Track> liked = [], recent = [], files = [], downloaded = [];
+  List<Track> liked = [], recent = [], files = [];
   @override
   List<Playlist> playlists = [];
   @override
@@ -115,7 +92,6 @@ class FakeLibrary extends ChangeNotifier implements Library {
   @override
   List<Mixtape> mixtapes = [];
   final Map<String, Object> settings = {};
-  final Map<String, DownloadState> states = {};
   int _next = 1;
 
   void touch() => notifyListeners();
@@ -183,25 +159,7 @@ class FakeLibrary extends ChangeNotifier implements Library {
   }
 
   @override
-  DownloadState download(String id) =>
-      states[id] ?? DownloadState(downloaded.any((t) => t.id == id) ? DownloadStatus.done : DownloadStatus.none);
-  @override
   String? localPath(String id) => null;
-  @override
-  Future<void> startDownload(Track t) async {
-    states[t.id] = const DownloadState(DownloadStatus.running, 0.4);
-    notifyListeners();
-  }
-
-  @override
-  Future<void> removeDownload(String id) async {
-    states.remove(id);
-    downloaded = downloaded.where((t) => t.id != id).toList();
-    notifyListeners();
-  }
-
-  @override
-  int get downloadedBytes => downloaded.length * 5400000;
   @override
   T setting<T extends Object>(String key, T fallback) => settings[key] is T ? settings[key]! as T : fallback;
   @override
@@ -213,8 +171,9 @@ class FakeLibrary extends ChangeNotifier implements Library {
   @override
   String exportBackup() => '{}';
   @override
-  Future<void> importBackup(String json) async {
+  Future<int> importBackup(String json) async {
     if (json != '{}') throw const AppFailure(FailureKind.storage, 'That file is not a SoundLounge backup.');
+    return 0;
   }
 }
 
@@ -312,14 +271,13 @@ class FakeSystem implements SystemPort {
 class Rig {
   Rig({this.youtube});
   final YouTubeStage? youtube;
-  final library = FakeLibrary(), sources = FakeSources(), player = FakePlayer(), system = FakeSystem();
+  final library = FakeLibrary(), music = FakeMusic(), player = FakePlayer(), system = FakeSystem();
   late final app = App(
     library: library,
-    sources: sources,
+    music: music,
     player: player,
     system: system,
     art: ArtStore(load: (url) async => Uint8List.fromList(await File('test/ui/covers/${url.split(':').last}').readAsBytes())),
-    canDownload: (_, _) async => true,
     feedback: const NoFeedback(),
     youtube: youtube,
   );
@@ -329,7 +287,6 @@ class Rig {
     library
       ..liked = songs.sublist(0, 7)
       ..recent = songs
-      ..downloaded = [songs[0], songs[3], songs[5]]
       ..playlists = [
         Playlist(id: 'x', title: 'Slow Sundays', createdAt: DateTime(2026), tracks: songs.sublist(0, 6)),
         Playlist(id: 'y', title: 'Songs to learn', createdAt: DateTime(2026)),

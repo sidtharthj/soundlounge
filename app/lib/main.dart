@@ -12,15 +12,13 @@ import 'audio/device_player.dart';
 import 'audio/just_audio_engine.dart';
 import 'audio/media_session.dart';
 import 'audio/routing_engine.dart';
-import 'core/models.dart';
 import 'data/local_library.dart';
 import 'desktop/desktop_window.dart';
 import 'device/dithered_art.dart';
 import 'screens/app.dart';
 import 'screens/device_app.dart';
 import 'screens/system.dart';
-import 'source/sources.dart';
-import 'spotify/spotify_account.dart';
+import 'source/youtube_source.dart';
 import 'youtube/youtube_player.dart';
 
 Future<void> main() async {
@@ -48,37 +46,23 @@ Future<App> compose() async {
 }
 
 Future<App> _composeWith(JustAudioEngine engine) async {
-  LocalLibrary? library;
-  final sources = createSources(
-    fileLookup: (id) {
-      for (final t in library?.files ?? const <Track>[]) {
-        if (t.id == id) return t;
-      }
-      return null;
-    },
-  );
   final support = await getApplicationSupportDirectory();
-  final lib = library = await LocalLibrary.open(dir: Directory(p.join(support.path, 'library')), sources: sources);
+  final lib = await LocalLibrary.open(dir: Directory(p.join(support.path, 'library')));
   final youtube = YouTubePlayer();
-  final spotify = SpotifyAccount(dir: Directory(p.join(support.path, 'spotify')));
-  unawaited(spotify.open());
   final player = DevicePlayer(
-    sources: sources,
     library: lib,
-    engine: RoutingEngine(engine, {'youtube': youtube.engine, 'spotify': spotify.engine}),
+    engine: RoutingEngine(engine, {'youtube': youtube.engine}),
     focus: await openSoundFocus(),
     onDuration: (t, d) => unawaited(lib.updateFileDuration(t.id, d)),
   );
   unawaited(attachMediaSession(player));
   return App(
     library: lib,
-    sources: sources,
+    music: YouTubeSource(),
     player: player,
     system: const DeviceSystem(),
     art: ArtStore(),
-    canDownload: canDownloadTrack,
     youtube: youtube,
-    spotify: spotify,
   );
 }
 

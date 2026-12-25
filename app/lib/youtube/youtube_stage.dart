@@ -7,6 +7,16 @@ import 'package:flutter/widgets.dart';
 
 import '../audio/engine.dart';
 
+/// A browser window beside the app that shares its sign-in with YouTube's player.
+abstract interface class SignInWindow {
+  /// Opens the window. Throws when it cannot.
+  Future<void> show();
+
+  /// Whether the user is signed in by now, or null when Google does not answer.
+  Future<bool?> check();
+  void close();
+}
+
 abstract class YouTubeStage {
   /// Plays tracks whose source is 'youtube'.
   AudioEngine get engine;
@@ -22,6 +32,9 @@ abstract class YouTubeStage {
 
   /// YouTube's own sign-in page. [onDone] is told whether Google let the user in.
   Widget signInPage({required ValueChanged<bool?> onDone});
+
+  /// Google's page in a browser window of its own, or null where [signInPage] is the way.
+  SignInWindow? signInWindow();
 
   /// Forgets everything YouTube has stored in this app.
   Future<void> signOut();

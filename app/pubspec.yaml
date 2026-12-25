@@ -1,7 +1,7 @@
 name: soundlounge
-description: A pocket music player with a click wheel and mixtapes.
+description: A pocket YouTube music player with a click wheel and mixtapes.
 publish_to: none
-version: 2.1.0+2
+version: 2.2.0+3
 
 environment:
   sdk: ^3.10.0
@@ -23,10 +23,8 @@ dependencies:
   url_launcher: ^6.3.0
   nativeapi: ^0.6.3
   youtube_explode_dart: ^3.1.0
-  flutter_secure_storage: ^11.2.0
-  app_links: ^7.2.2
-  cryptography: ^2.9.0
   webview_all: 1.5.6
+  webview_all_android: 1.5.6
   webview_all_windows: 1.5.6
 
 dev_dependencies:
@@ -36,10 +34,6 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
-
-dependency_overrides:
-  flutter_secure_storage_windows: # see its README
-    path: packages/flutter_secure_storage_windows
 
 flutter:
   uses-material-design: true

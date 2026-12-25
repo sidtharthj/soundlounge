@@ -24,7 +24,7 @@ class _NeverCloses extends FakeEngine {
 
 void main() {
   late SlowPause local, youtube;
-  late FakeEngine spotify;
+  late FakeEngine radio;
   late RoutingEngine all;
   final heard = <Object>[];
   const file = FileSource('/a.mp3');
@@ -32,22 +32,22 @@ void main() {
 
   setUp(() {
     heard.clear();
-    all = RoutingEngine(local = SlowPause(), {'youtube': youtube = SlowPause(), 'spotify': spotify = FakeEngine()});
+    all = RoutingEngine(local = SlowPause(), {'youtube': youtube = SlowPause(), 'radio': radio = FakeEngine()});
     all.phases.listen(heard.add);
     all.durations.listen(heard.add);
     all.errors.listen(heard.add);
   });
   tearDown(() async {
     await all.dispose();
-    expect([local, youtube, spotify].every((e) => e.disposed), isTrue);
+    expect([local, youtube, radio].every((e) => e.disposed), isTrue);
   });
 
   test('each song goes to its own engine; unknown ones to the local engine', () async {
     await all.load(file);
     await all.load(remote('youtube:v'), at: const Duration(seconds: 5));
-    await all.load(remote('spotify:v'));
+    await all.load(remote('radio:v'));
     await all.load(remote('other:v'));
-    expect([local.loads.length, youtube.loads.length, spotify.loads.length], [2, 1, 1]);
+    expect([local.loads.length, youtube.loads.length, radio.loads.length], [2, 1, 1]);
     expect(youtube.loads.single.$2.inSeconds, 5);
   });
 
@@ -55,7 +55,7 @@ void main() {
     await all.load(remote('youtube:v'));
     await pumpEventQueue();
     heard.clear();
-    for (final e in [local, spotify]) {
+    for (final e in [local, radio]) {
       e
         ..phase(EnginePhase.completed)
         ..fail('late');
@@ -76,18 +76,18 @@ void main() {
     await all.load(file);
     await all.play();
     final gate = local.gate = Completer();
-    final loading = all.load(remote('spotify:v'));
+    final loading = all.load(remote('radio:v'));
     await pumpEventQueue();
-    expect(spotify.loads, isEmpty);
+    expect(radio.loads, isEmpty);
     await all.setVolume(0.2);
     gate.complete();
     await loading;
-    expect((local.playing, spotify.volume, local.volume), (false, 0.2, 0.3));
+    expect((local.playing, radio.volume, local.volume), (false, 0.2, 0.3));
     await all.play();
-    expect((local.playing, spotify.playing), (false, true));
-    final pauses = spotify.pauses;
-    await all.load(remote('spotify:w'));
-    expect(spotify.pauses, pauses, reason: 'the same engine is not switched');
+    expect((local.playing, radio.playing), (false, true));
+    final pauses = radio.pauses;
+    await all.load(remote('radio:w'));
+    expect(radio.pauses, pauses, reason: 'the same engine is not switched');
   });
 
   test('an overtaken switch does not load its song over the newer one', () async {
@@ -103,7 +103,7 @@ void main() {
   test('closing does not wait for one engine before stopping the others', () {
     fakeAsync((time) {
       final stuck = _NeverCloses(), other = FakeEngine();
-      final routes = RoutingEngine(stuck, {'spotify': other});
+      final routes = RoutingEngine(stuck, {'radio': other});
       unawaited(routes.dispose());
       time.flushMicrotasks();
       expect(other.disposed, isTrue);
@@ -114,9 +114,9 @@ void main() {
   test('an old engine that never answers does not hold up the next song', () {
     fakeAsync((time) {
       local.gate = Completer();
-      unawaited(all.load(remote('spotify:v')));
+      unawaited(all.load(remote('radio:v')));
       time.elapse(const Duration(seconds: 6));
-      expect(spotify.loads, hasLength(1));
+      expect(radio.loads, hasLength(1));
     });
     local.gate = null;
   });

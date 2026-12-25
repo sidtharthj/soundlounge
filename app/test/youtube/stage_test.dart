@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soundlounge/core/contracts.dart';
+import 'package:soundlounge/device/click_wheel.dart';
 import 'package:soundlounge/device/wheel_list.dart';
-import 'package:soundlounge/screens/settings.dart';
 import 'package:soundlounge/screens/tracks.dart';
 import 'package:soundlounge/youtube/stage_layout.dart';
 
@@ -152,29 +153,103 @@ void main() {
     final stage = FakeStage(), r = rig(stage);
     await show(t, r);
     expect(picture, findsOneWidget);
-    r.player.put(queue: songs, index: 0);
+    r.player.put(queue: [song(1, 'Mine', 'Me', 60, source: 'file')], index: 0);
     await settle(t);
     expect((picture.evaluate().length, stage.seen), (0, false));
   });
 
-  testWidgets('settings: sign in, refused, sign out', (t) async {
+  testWidgets('it plays in every upright window from the smallest on, clear of the wheel', (t) async {
+    for (final size in const [Size(260, 400), Size(261, 408), Size(300, 480), Size(330, 620), Size(400, 390), Size(260, 1000)]) {
+      final stage = FakeStage(), r = rig(stage);
+      await show(t, r, size: size, dpr: 1.25);
+      r.app.openNowPlaying();
+      await settle(t);
+      expect(t.takeException(), isNull, reason: '$size');
+      final box = t.getRect(picture), wheel = t.getRect(find.byType(ClickWheel));
+      expect(stage.seen, isTrue, reason: '$size');
+      expect(box.width > 199.99 && box.height > 199.99, isTrue, reason: '$size $box');
+      expect(wheel.top, greaterThan(box.bottom), reason: '$size');
+      expect(wheel.bottom, lessThan(size.height), reason: '$size');
+      expect(wheel.width, greaterThan(math.min(size.width * 0.5, size.height * 0.32)), reason: '$size');
+      // The title is still there, and a notice takes its place rather than the picture's.
+      expect(find.textContaining('Paper lanterns'), findsWidgets, reason: '$size');
+      r.app.nav.say('Said');
+      await t.pump();
+      expect(t.getRect(find.text('Said').first).overlaps(box), isFalse, reason: '$size');
+      r.app.nav.notice.value = null;
+      await shoot(t, 'small_${size.width.round()}x${size.height.round()}');
+      // Every other screen has the wheel at its full size.
+      r.app.input.menu();
+      await settle(t);
+      final full = t.getRect(find.byType(ClickWheel));
+      expect(full.width, greaterThanOrEqualTo(wheel.width), reason: '$size');
+      if (size.width < 300 && size.height < 500) expect(full.width, greaterThan(size.width * 0.58), reason: '$size');
+      expect(t.takeException(), isNull, reason: '$size');
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a song that stopped for want of its picture goes on when that is back', (t) async {
+    final stage = FakeStage(), r = rig(stage);
+    await show(t, r, size: const Size(261, 408));
+    r.app.openNowPlaying();
+    await settle(t);
+    Future<void> leaveAndReturn() async {
+      r.app.input.menu();
+      await settle(t);
+      expect(stage.seen, isFalse);
+      // The real player pauses itself.
+      r.player.put(status: PlayerStatus.paused);
+      r.app.openNowPlaying();
+      await settle(t);
+      expect(stage.seen, isTrue);
+    }
+
+    await leaveAndReturn();
+    expect((r.player.state.value.status, r.player.calls.join(' ')), (PlayerStatus.playing, 'toggle'));
+    // Paused by hand, it stays paused.
+    r.player.put(status: PlayerStatus.paused);
+    await leaveAndReturn();
+    expect((r.player.state.value.status, r.player.calls.join(' ')), (PlayerStatus.paused, 'toggle'));
+  });
+
+  testWidgets('Google\'s page has the screen to itself, and the song goes on afterwards', (t) async {
+    final stage = FakeStage(), r = rig(stage);
+    await show(t, r, size: const Size(412, 915));
+    expect(stage.seen, isTrue);
+    await t.tap(find.text('YouTube account'));
+    await settle(t);
+    await t.tap(find.text('Sign in to YouTube'));
+    await settle(t);
+    expect((stage.seen, find.text('Google').evaluate().length), (false, 1));
+    r.player.put(status: PlayerStatus.paused);
+    r.app.input.menu();
+    await settle(t);
+    expect((stage.seen, r.player.state.value.status), (true, PlayerStatus.playing));
+  });
+
+  testWidgets('the account: refused, signed in, signed out', (t) async {
     final stage = FakeStage()..active.value = false;
     final r = Rig(youtube: stage);
     await show(t, r);
-    unawaited(r.app.nav.push('Settings', (_) => const SettingsScreen()));
+    expect(find.text('Guest'), findsOneWidget);
+    await t.tap(find.text('YouTube account'));
     await settle(t);
-    await t.tap(find.text('YouTube'));
-    await settle(t);
-    await t.tap(find.text('Sign out'));
-    await settle(t);
-    expect(stage.signedOut, 1);
+    expect(find.text('Sign out'), findsNothing);
     await t.tap(find.text('Sign in to YouTube'));
     await settle(t);
     expect(find.text('Google'), findsOneWidget);
     stage.done!(false);
     await settle(t);
-    expect(r.app.nav.notice.value, 'Google does not allow signing in here.');
-    expect(find.text('Sign in to YouTube'), findsNothing);
-    expect(find.textContaining('Google does not allow signing in from inside this app'), findsOneWidget);
+    expect(r.app.nav.notice.value, startsWith('Google refused'));
+    expect(find.text('You are a guest'), findsOneWidget);
+    await t.tap(find.text('Sign in to YouTube'));
+    await settle(t);
+    stage.done!(true);
+    await settle(t);
+    expect(find.text('You are signed in'), findsOneWidget);
+    await t.tap(find.text('Sign out'));
+    await settle(t);
+    expect((stage.signedOut, find.text('You are a guest').evaluate().length), (1, 1));
   });
 }

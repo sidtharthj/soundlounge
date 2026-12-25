@@ -3,13 +3,12 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../device/wheel_list.dart';
+import 'account.dart';
 import 'app.dart';
-import 'downloads.dart';
 import 'files.dart';
 import 'mixtapes.dart';
 import 'playlists.dart';
 import 'settings.dart';
-import 'spotify.dart';
 import 'tracks.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -26,12 +25,13 @@ class HomeScreen extends StatelessWidget {
         return WheelList(rows: [
           WheelRow('Now playing', detail: now?.title, chevron: true, onSelect: app.openNowPlaying),
           WheelRow('Search', chevron: true, onSelect: app.openSearch),
+          if (app.youtube != null)
+            WheelRow('YouTube account',
+                detail: signedIn(app) ? 'Signed in' : 'Guest', chevron: true, onSelect: () => open('YouTube account', const AccountScreen())),
           WheelRow('Playlists', detail: _n(lib.playlists.length), chevron: true, onSelect: () => open('Playlists', const PlaylistsScreen())),
-          if (app.spotify != null) WheelRow('Spotify', chevron: true, onSelect: () => open('Spotify', const SpotifyScreen())),
           WheelRow('Mixtapes', detail: _n(lib.mixtapes.length), chevron: true, onSelect: () => open('Mixtapes', const MixtapesScreen())),
           WheelRow('Liked songs', detail: _n(lib.liked.length), chevron: true, onSelect: () => open('Liked songs', const LikedScreen())),
           WheelRow('Recent', detail: _n(lib.recent.length), chevron: true, onSelect: () => open('Recent', const RecentScreen())),
-          WheelRow('Downloads', detail: _n(lib.downloaded.length), chevron: true, onSelect: () => open('Downloads', const DownloadsScreen())),
           WheelRow('My files', detail: _n(lib.files.length), chevron: true, onSelect: () => open('My files', const FilesScreen())),
           WheelRow('Settings', chevron: true, onSelect: () => open('Settings', const SettingsScreen())),
         ]);

@@ -13,11 +13,15 @@ class Track {
     this.license,
   });
 
-  /// Global id, `<source>:<native id>`, for example `audius:YmJWK`, `archive:item/file.mp3`,
-  /// `youtube:VIDEOID` or `file:<hash>`. The part before the first colon picks the source.
+  /// Global id, `<source>:<native id>`: `youtube:VIDEOID` or `file:<hash>`.
   final String id;
   String get source => id.substring(0, id.indexOf(':'));
   String get nativeId => id.substring(id.indexOf(':') + 1);
+  bool get isYouTube => source == 'youtube';
+  bool get isFile => source == 'file';
+
+  /// False for songs saved by earlier versions, which had more services.
+  bool get isKnown => isYouTube || isFile;
 
   /// Public page of the track, shown as the credit. For `file:` tracks, the absolute path.
   final String? link;
@@ -55,9 +59,6 @@ class Track {
   @override
   int get hashCode => id.hashCode;
 }
-
-/// Spotify does not allow its songs to be mixed with other services' in one list or queue.
-bool mayShareList(Track a, Track b) => (a.source == 'spotify') == (b.source == 'spotify');
 
 /// An ordinary playlist: any number of songs, no limits.
 class Playlist {
@@ -124,27 +125,6 @@ class Mixtape {
       );
 }
 
-/// An audio-only stream. The constructor rejects anything that is not audio.
-class AudioStreamRef {
-  AudioStreamRef({
-    required this.url,
-    required this.mimeType,
-    required this.contentLength,
-    required this.bitrate,
-    this.headers = const {},
-  }) {
-    if (!mimeType.toLowerCase().startsWith('audio/')) {
-      throw ArgumentError.value(mimeType, 'mimeType', 'only audio streams are allowed');
-    }
-  }
-
-  final Uri url;
-  final String mimeType;
-  final int contentLength;
-  final int bitrate;
-  final Map<String, String> headers;
-}
-
 enum FailureKind {
   offline,
   needsVerification,
@@ -153,10 +133,7 @@ enum FailureKind {
   rateLimited,
   badLink,
   storage,
-  unknown;
-
-  /// The service said no. Such a request is never repeated without the user asking for it.
-  bool get isRefusal => this == needsVerification || this == blocked || this == rateLimited;
+  unknown,
 }
 
 /// The only error type that crosses a layer boundary.

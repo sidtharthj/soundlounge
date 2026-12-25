@@ -8,29 +8,22 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../core/contracts.dart';
 import '../core/models.dart';
-import 'source_base.dart';
 import 'source_http.dart';
 
 /// Finds YouTube songs, through youtube_explode_dart as published. They play in YouTube's own player,
 /// never here. When YouTube refuses to search, that is the answer: see [YouTubeGuard], which can only
 /// stop requests and never changes how one is made.
-class YouTubeSource implements MusicSource, LinkOwner {
+class YouTubeSource implements MusicSource {
   YouTubeSource({http.Client? client})
       : _client = client ?? http.Client(),
         _owned = client == null;
 
   static const _timeout = Duration(seconds: 45);
   static const _maxPlaylist = 200;
+  static const _name = 'YouTube';
 
   final http.Client _client;
   final bool _owned;
-
-  @override
-  String get key => 'youtube';
-  @override
-  String get name => 'YouTube';
-  @override
-  bool get canDownload => false;
 
   @override
   Future<List<Track>> search(String query, {int limit = 25}) async {
@@ -68,7 +61,7 @@ class YouTubeSource implements MusicSource, LinkOwner {
       });
     }
     if (video == null || !VideoId.validateVideoId(video)) {
-      throw badLink('That is not a link to a YouTube song or playlist.');
+      throw const AppFailure(FailureKind.badLink, 'That is not a link to a YouTube song or playlist.');
     }
     return _run((yt) async {
       final tracks = _tracks([await yt.videos.get(video)]).toList();
@@ -86,20 +79,13 @@ class YouTubeSource implements MusicSource, LinkOwner {
         return _tracks(found ?? const <Video>[]).where((t) => t.id != seed.id).toList();
       });
 
-  static const _ownPlayer = AppFailure(FailureKind.unavailable, 'YouTube songs only play in YouTube\'s own player.');
-
-  @override
-  Future<AudioStreamRef> resolveAudio(String trackId) async => throw _ownPlayer;
-  @override
-  Stream<List<int>> readAudio(AudioStreamRef ref, {int start = 0, int? end}) => Stream.error(_ownPlayer);
-
   @override
   void close() {
     if (_owned) _client.close();
   }
 
   String _videoId(String trackId) {
-    final id = nativeIdOf(key, trackId);
+    final id = trackId.replaceFirst('youtube:', '');
     if (VideoId.validateVideoId(id)) return id;
     throw const AppFailure(FailureKind.unavailable, 'This song could not be found.');
   }
@@ -119,8 +105,8 @@ class YouTubeSource implements MusicSource, LinkOwner {
 
   AppFailure _failureFor(Object e) => switch (e) {
         AppFailure() => e,
-        RequestLimitExceededException() => SourceHttp.statusFailure(name, 429, e),
-        FatalFailureException(:final statusCode) => SourceHttp.statusFailure(name, statusCode, e),
+        RequestLimitExceededException() => statusFailure(_name, 429, e),
+        FatalFailureException(:final statusCode) => statusFailure(_name, statusCode, e),
         VideoUnplayableException() =>
           AppFailure(FailureKind.unavailable, 'YouTube does not offer this song.', e),
         TransientFailureException() =>
@@ -128,13 +114,13 @@ class YouTubeSource implements MusicSource, LinkOwner {
         // The package throws many kinds of errors when a page is not what it expects.
         FormatException() || Error() || YoutubeExplodeException() =>
           AppFailure(FailureKind.unknown, 'YouTube sent an answer this app could not read.', e),
-        _ => SourceHttp.errorFailure(name, e),
+        _ => errorFailure(_name, e),
       };
 
   Iterable<Track> _tracks(Iterable<Video> videos) => videos
       .where((v) => !v.isLive && v.duration != null)
       .map((v) => Track(
-            id: '$key:${v.id.value}',
+            id: 'youtube:${v.id.value}',
             title: v.title.trim().isEmpty ? 'Untitled' : v.title.trim(),
             artist: _artist(v.author),
             duration: v.duration!,
@@ -181,7 +167,7 @@ class YouTubeGuard extends http.BaseClient {
         landed.host.startsWith('accounts.')) {
       _refuse(_check);
     }
-    if (const {401, 403, 429}.contains(r.statusCode)) _refuse(SourceHttp.statusFailure('YouTube', r.statusCode));
+    if (const {401, 403, 429}.contains(r.statusCode)) _refuse(statusFailure('YouTube', r.statusCode));
     if (r.statusCode != 200 || request.url.path != '/watch') return r;
     final bytes = await r.stream.toBytes();
     final page = utf8.decode(bytes, allowMalformed: true);

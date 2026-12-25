@@ -116,11 +116,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
   void _retry() => app.attempt(app.player.retry);
 
-  /// Asking again does not help with a song the service will not play here, but its own page does.
+  /// Asking again does not help with a song YouTube will not play here, but its own page does.
   ({String label, VoidCallback act}) _wayOut(PlayerSnapshot s) {
-    final t = s.current, name = _services[t?.source];
-    return name != null && t!.link != null && s.failure?.kind == FailureKind.unavailable
-        ? (label: 'Open in $name', act: () => openInService(app, t))
+    final t = s.current;
+    return t != null && t.isYouTube && t.link != null && s.failure?.kind == FailureKind.unavailable
+        ? (label: 'Open in YouTube', act: () => openOnYouTube(app, t))
         : (label: 'Try again', act: _retry);
   }
 
@@ -169,15 +169,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         final room = stage?.height == 0 ? null : stage?.spot?.room;
         // Only while YouTube's picture needs the space.
         final tight = room != null && room != StageRoom.full;
-        if (room == StageRoom.line) {
-          return Align(
-            alignment: Alignment.bottomLeft,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 2),
-              child: Marquee(t.title, style: pixelText(skin.ink, 20, weight: 600)),
-            ),
-          );
-        }
+        if (room == StageRoom.bare) return const SizedBox();
         return Padding(
           padding: EdgeInsets.fromLTRB(14, room?.above ?? 12, 14, room == StageRoom.title ? 1 : (tight ? 4 : 8)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -279,10 +271,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         height = artGrid(want, DotScale.of(context)).size;
         main = Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (t.source == 'spotify' && t.artUrl != null)
-              PlainCover(url: t.artUrl!, size: height, store: app.art)
-            else
-              DitheredArt(track: t, size: want, store: app.art, pixels: app.library.setting('pixelArt', true)),
+            DitheredArt(track: t, size: want, store: app.art, pixels: app.library.setting('pixelArt', true)),
             if (box.maxWidth - height > 96)
               Expanded(child: Padding(padding: const EdgeInsets.only(left: 14, right: 8), child: _counter(skin, s))),
           ]),
@@ -344,28 +333,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Marquee(t.title, style: pixelText(skin.ink, 25, weight: 600)),
           if (!short) Text(t.artist, style: readingText(skin.ink, size: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-          if (t.source == 'spotify' && t.link != null) _spotifyLine(skin, t),
         ]),
       ),
-      // Spotify songs are liked in Spotify.
-      if (t.source != 'spotify') ScreenTap(label: liked ? 'Unlike' : 'Like', onTap: () => app.like(t), child: PixelIcon(liked ? Glyph.heart : Glyph.heartOff, color: skin.ink)),
+      ScreenTap(label: liked ? 'Unlike' : 'Like', onTap: () => app.like(t), child: PixelIcon(liked ? Glyph.heart : Glyph.heartOff, color: skin.ink)),
       ScreenTap(label: 'Options', onTap: _options, child: PixelIcon(Glyph.more, color: skin.ink)),
     ]);
   }
-
-  Widget _spotifyLine(Skin skin, Track t) => Semantics(
-        link: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => openInService(app, t),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Text('Play on Spotify',
-                style: readingText(skin.ink, size: 14.5, bold: true)
-                    .copyWith(decoration: TextDecoration.underline, decorationColor: skin.ink)),
-          ),
-        ),
-      );
 
   Widget _progress(Skin skin, PlayerSnapshot s, Track t, {bool short = false}) => ListenableBuilder(
         listenable: Listenable.merge([app.player.position, app.player.duration, _target]),
@@ -425,57 +398,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       ]);
 }
 
-const _services = {'youtube': 'YouTube', 'spotify': 'Spotify'};
-
-/// Opens the song's own page, where the service can always play it.
-Future<void> openInService(App app, Track t) async {
+/// Opens the song's own page, where YouTube can always play it.
+Future<void> openOnYouTube(App app, Track t) async {
   final uri = Uri.tryParse(t.link ?? '');
   if (uri == null || !await app.system.openLink(uri)) {
     app.nav.say('No browser could open the page. You can copy the link under credit.');
-  }
-}
-
-/// A cover exactly as it was delivered: whole, in its own colours.
-class PlainCover extends StatefulWidget {
-  const PlainCover({super.key, required this.url, required this.size, required this.store});
-  final String url;
-  final double size;
-  final ArtStore store;
-  @override
-  State<PlainCover> createState() => _PlainCoverState();
-}
-
-class _PlainCoverState extends State<PlainCover> {
-  late var _bytes = widget.store.original(widget.url);
-
-  @override
-  void didUpdateWidget(PlainCover old) {
-    super.didUpdateWidget(old);
-    if (old.url != widget.url) _bytes = widget.store.original(widget.url);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = SkinScope.of(context);
-    final none = Container(
-      decoration: BoxDecoration(border: Border.all(color: skin.tones[1], width: 2)),
-      child: Center(child: PixelIcon(Glyph.tape, color: skin.ink, dot: 4)),
-    );
-    return Semantics(
-      image: true,
-      label: 'Cover',
-      child: SizedBox.square(
-        dimension: widget.size,
-        child: FutureBuilder(
-          future: _bytes,
-          builder: (_, got) => switch (got.data) {
-            final bytes? => Image.memory(bytes,
-                fit: BoxFit.contain, alignment: Alignment.topLeft, gaplessPlayback: true, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => none),
-            null => none,
-          },
-        ),
-      ),
-    );
   }
 }
 
@@ -545,8 +472,7 @@ class PlayingOptions extends StatelessWidget {
               detail: s.queue.isEmpty ? 'Empty' : '${s.index + 1} of ${s.queue.length}',
               chevron: true,
               onSelect: () => app.nav.push<void>('Queue', (_) => const QueueScreen())),
-          if (_services[track.source] case final name? when track.link != null)
-            WheelRow(track.source == 'spotify' ? 'Play on Spotify' : 'Open in $name', onSelect: () => openInService(app, track)),
+          if (track.isYouTube && track.link != null) WheelRow('Open in YouTube', onSelect: () => openOnYouTube(app, track)),
           ...songActions(app, track),
           WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: () => app.attempt(() => p.setShuffle(!s.shuffle))),
           WheelRow('Repeat',

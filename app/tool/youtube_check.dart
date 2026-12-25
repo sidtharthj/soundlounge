@@ -12,7 +12,7 @@ import 'package:soundlounge/core/contracts.dart';
 import 'package:soundlounge/desktop/desktop_window.dart';
 import 'package:soundlounge/main.dart' as real;
 import 'package:soundlounge/screens/app.dart';
-import 'package:soundlounge/screens/settings.dart';
+import 'package:soundlounge/screens/account.dart';
 
 const hits = [
   'Rick Astley Never Gonna Give You Up', 'Queen Bohemian Rhapsody', 'The Weeknd Blinding Lights',
@@ -54,17 +54,23 @@ Future<void> main(List<String> args) async {
 Future<void> _run(App app, void Function(String) log, int each, String mode) async {
   await Future<void>.delayed(const Duration(seconds: 4));
   if (mode == 'signin') {
-    unawaited(app.nav.push<void>('YouTube', (_) => const YouTubeSetting()));
+    unawaited(app.nav.push<void>('YouTube account', (_) => const AccountScreen()));
     await Future<void>.delayed(const Duration(seconds: 1));
     app.input.select();
     log('sign-in page asked for');
+    app.nav.notice.addListener(() => log('said: ${app.nav.notice.value}'));
+    await Future<void>.delayed(const Duration(seconds: 8));
+    // "I have signed in", which nobody did.
+    app.input.select();
+    await Future<void>.delayed(const Duration(seconds: 15));
+    app.input.menu();
+    log('sign-in page left');
     return;
   }
-  final youtube = app.searchable.firstWhere((s) => s.key == 'youtube');
   if (mode == 'now') app.openNowPlaying();
   for (final q in hits) {
     try {
-      final found = await youtube.search(q);
+      final found = await app.music.search(q);
       final t = found.first;
       final watch = Stopwatch()..start();
       Duration? first;

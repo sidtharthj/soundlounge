@@ -13,7 +13,6 @@ import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import '../device/wheel_math.dart';
 import 'app.dart';
-import 'downloads.dart';
 import 'files.dart';
 import 'now_playing.dart';
 import 'search.dart';
@@ -229,7 +228,7 @@ class _TapeScreenState extends State<TapeScreen> {
         'Delete tape',
         (_) => WheelList(
               header: MessagePanel(
-                  glyph: Glyph.warn, title: 'Delete ${m.title}?', text: 'The tape cannot be brought back. Your songs and downloads stay.'),
+                  glyph: Glyph.warn, title: 'Delete ${m.title}?', text: 'The tape cannot be brought back. The songs themselves stay.'),
               rows: [
                 WheelRow('Keep the tape', onSelect: () => app.nav.pop(false)),
                 WheelRow('Delete the tape', onSelect: () => app.nav.pop(true)),
@@ -398,7 +397,6 @@ class AddSongs extends StatelessWidget {
             WheelRow('Search', chevron: true, onSelect: () => open('Search', SearchScreen(target: target))),
             WheelRow('Liked songs', chevron: true, onSelect: () => open('Liked songs', LikedScreen(target: target))),
             WheelRow('Recent', chevron: true, onSelect: () => open('Recent', RecentScreen(target: target))),
-            WheelRow('Downloads', chevron: true, onSelect: () => open('Downloads', DownloadsScreen(target: target))),
             WheelRow('My files', chevron: true, onSelect: () => open('My files', FilesScreen(target: target))),
           ],
         );

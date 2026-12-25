@@ -116,22 +116,6 @@ void main() {
     expect(r.player.state.value.current, songs[4]);
   });
 
-  testWidgets('play all still plays when the first song is from a source that is switched off', (t) async {
-    final r = Rig();
-    r.library.settings['youtube'] = false;
-    final tube = song(1, 'Tube', 'x', 60, source: 'youtube');
-    r.library.playlists = [Playlist(id: 'x', title: 'Mine', createdAt: DateTime(2026), tracks: [tube, songs[2]])];
-    await show(t, r);
-    openPlaylist(r.app, 'x');
-    await settle(t);
-    for (final how in ['Play all', 'Shuffle play']) {
-      await choose(t, r, how);
-      expect(r.player.state.value.current, songs[2], reason: how);
-      r.app.input.menu();
-      await settle(t);
-    }
-  });
-
   testWidgets('songs move up and down and come out', (t) async {
     final r = Rig()..fill();
     await show(t, r);
@@ -167,20 +151,6 @@ void main() {
     expect(r.library.playlists.first.title, 'Tonight');
     expect(r.library.playlists.first.tracks, [songs[2], songs[0]]);
     expect(title(r), 'Queue');
-  });
-
-  testWidgets('a Spotify song offers only what applies to it', (t) async {
-    final r = Rig()..fill();
-    final s = song(1, 'Theirs', 'Someone', 200, source: 'spotify');
-    r.player.put(queue: [s], index: 0, status: PlayerStatus.playing);
-    await show(t, r);
-    await open(t, r, 'Queue', const QueueScreen());
-    expect(labels(t), ['Theirs']);
-    await choose(t, r, 'Theirs', hold: true);
-    expect(labels(t), ['Play next', 'Add to queue', 'Credit and link', 'Remove from queue']);
-    await choose(t, r, 'Credit and link');
-    expect(find.text('Spotify'), findsOneWidget);
-    expect(find.textContaining('Not stated'), findsNothing);
   });
 
   final pages = <String, Widget>{

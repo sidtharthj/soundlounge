@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../core/contracts.dart';
+import '../core/models.dart';
 import '../device/device_nav.dart';
 import '../device/skin.dart';
 import 'youtube_stage.dart';
@@ -21,8 +22,8 @@ enum StageRoom {
   /// The title only. YouTube's own bar shows the progress.
   title(2, 49),
 
-  /// A small window: one line of text, and neither buttons nor the volume bar beside the picture.
-  line(2, 31);
+  /// A small window: nothing but the picture. The title is in the status strip.
+  bare(0, 0);
 
   const StageRoom(this.above, this.below);
 
@@ -39,6 +40,12 @@ typedef StageSpot = ({Rect frame, bool docked, StageRoom room});
 /// YouTube's rule is 200. The frame around it is ours.
 const stageMin = 200.0, stageFrame = 5.0;
 
+double _least(double shrink) => (stageMin / shrink).ceilToDouble() + 2 * stageFrame;
+
+/// The height the dot screen needs on Now playing for the smallest picture, in its own units.
+double stageLeastHeight({required double strip, required double shrink}) =>
+    strip + _least(shrink);
+
 /// Null when there is no room for a picture of the size YouTube asks for. Pure, so tests can check it.
 /// [scale] is how much the dot screen is enlarged, [strip] the height of the status strip in its units,
 /// and [shrink] how much the whole device is reduced to fit a small window.
@@ -50,7 +57,7 @@ StageSpot? stageSpot(
   required bool nowPlaying,
   double shrink = 1,
 }) {
-  final least = (stageMin / shrink).ceilToDouble() + 2 * stageFrame;
+  final least = _least(shrink);
   final area = screen.height - strip * scale;
   final grow = text.scale(20) / 20;
   double shaped(double width, double most) =>
@@ -59,11 +66,13 @@ StageSpot? stageSpot(
     for (final room in StageRoom.values) {
       // The title alone is no taller than its buttons, whatever the text size.
       final most = area - room.below * (room == StageRoom.title ? 1 : grow) * scale;
-      // The volume bar keeps its place to the right.
-      final width = screen.width - (room == StageRoom.line ? 28 : 68) * scale;
+      // The volume bar keeps its place to the right. A bare picture is as wide as it can be, which leaves
+      // the least black above and below a film.
+      final bare = room == StageRoom.bare, left = bare ? 4 * scale : 14 * scale;
+      final width = bare ? screen.width - 2 * left : screen.width - 68 * scale;
       if (most < least || width < least) continue;
       return (
-        frame: Rect.fromLTWH(14 * scale, (strip + room.above) * scale, width.floorToDouble(), shaped(width, most)),
+        frame: Rect.fromLTWH(left, (strip + room.above) * scale, width.floorToDouble(), shaped(width, most)),
         docked: false,
         room: room,
       );
@@ -80,6 +89,10 @@ StageSpot? stageSpot(
     room: StageRoom.full,
   );
 }
+
+/// Whether YouTube's picture has a song to show.
+bool stageShowing(YouTubeStage? stage, Player player) =>
+    (stage?.active.value ?? false) && (player.state.value.current?.isYouTube ?? false);
 
 /// Tells Now playing how much height the picture takes, in screen units.
 class StageScope extends InheritedWidget {
@@ -107,6 +120,9 @@ class _StageViewState extends State<StageView> with WidgetsBindingObserver {
   bool _shown = false;
   bool _checking = false;
   bool _wasOn = false;
+
+  /// The song that stopped only because its picture went out of view. It goes on once that is back.
+  Track? _held;
 
   bool get _inFront => switch (WidgetsBinding.instance.lifecycleState) {
         null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
@@ -162,8 +178,14 @@ class _StageViewState extends State<StageView> with WidgetsBindingObserver {
               ? 'YouTube needs a larger window to play.'
               : 'YouTube pauses when its picture is hidden.');
         }
+        final back = shown && !_shown, now = widget.player.state.value;
+        if (!shown && _inFront && (asked || _on)) _held = now.current;
         _shown = shown;
         widget.stage.visible = shown;
+        if (!back) return;
+        final held = _held;
+        _held = null;
+        if (held != null && held == now.current && now.status == PlayerStatus.paused) widget.player.toggle().ignore();
       })
       ..scheduleFrame();
   }

@@ -6,7 +6,9 @@ If a screenshot reads as "retro game" before "music player", it is wrong.
 
 ## Object
 - The app IS the device. Portrait: screen on top (about 52% of height), wheel below. Wide (width > height * 1.15):
-  screen left, wheel right, like a landscape handheld. Must work from 360x640 to 1600x1000 with no overflow.
+  screen left, wheel right, like a landscape handheld. Must work from 260x400 to 1600x1000 with no overflow.
+- On the desktop it starts within a quarter of the screen. Below 360x640 everything shrinks except YouTube's picture
+  (at least 200x200), and the wheel makes room for it.
 - Light comes from top-left. Shell: a two-stop gradient, one light edge, one shadow edge. No glass, no blur, no glow.
 - Screen is recessed: dark bezel, inner shadow at the top, very faint 3px dot grid (max 5% opacity).
 - Wheel: brushed-metal ring with fine radial lines and a visible index notch that rotates with the finger.

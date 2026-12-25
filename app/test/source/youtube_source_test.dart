@@ -67,16 +67,6 @@ void main() {
     expect(await YouTubeSource(client: empty.client).search('x'), isEmpty);
   });
 
-  test('songs are left to YouTube\'s own player: nothing is fetched', () async {
-    final f = server(player());
-    final s = YouTubeSource(client: f.client);
-    expect(s.canDownload, isFalse);
-    await expectLater(s.resolveAudio('youtube:$id'), failsWith(FailureKind.unavailable));
-    final ref = AudioStreamRef(url: Uri.parse('https://m.test/a'), mimeType: 'audio/mp4', contentLength: 9, bitrate: 1);
-    await expectLater(s.readAudio(ref).toList(), failsWith(FailureKind.unavailable));
-    expect(f.requests, isEmpty);
-  });
-
   group('a refusal is final: nothing is sent after it', () {
     final signIn = player(status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm you’re not a bot');
     for (final (name, make, kind) in <(String, FakeHost Function(), FailureKind)>[

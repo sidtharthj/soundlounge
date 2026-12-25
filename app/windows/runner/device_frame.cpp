@@ -11,7 +11,8 @@
 namespace {
 
 // Logical pixels. The shorter side may shrink to kShort, the longer to kLong.
-constexpr double kShort = 220, kLong = 390;
+// Any smaller, and an upright device has no room for YouTube's picture.
+constexpr double kShort = 260, kLong = 400;
 constexpr double kGrip = 5;
 
 constexpr const wchar_t kShadowClass[] = L"SOUNDLOUNGE_SHADOW";
@@ -62,7 +63,10 @@ RECT DeviceFrame::StartBounds(int width, int height) {
   // The process is per-monitor aware, so this is the main screen's scale.
   const double scale = GetDpiForSystem() / 96.0;
   const RECT& work = monitor.rcWork;
-  const double fit = std::min(1.0, (work.bottom - work.top) * 0.985 / (height * scale));
+  // Within a quarter of the screen: half its height and half its width.
+  const double quarter = std::min((work.bottom - work.top) / 2.0 / (height * scale),
+                                  (work.right - work.left) / 2.0 / (width * scale));
+  const double fit = std::min(1.0, std::max(quarter, kLong / height));
   const LONG w = std::lround(width * scale * fit), h = std::lround(height * scale * fit);
   const LONG x = (work.left + work.right - w) / 2, y = (work.top + work.bottom - h) / 2;
   return {x, y, x + w, y + h};

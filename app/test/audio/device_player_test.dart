@@ -18,7 +18,6 @@ import 'fakes.dart';
 class Rig {
   Rig(this.time, {FakeLibrary? library}) : library = library ?? FakeLibrary() {
     player = DevicePlayer(
-      sources: sources,
       library: this.library,
       engine: engine,
       focus: focus,
@@ -31,7 +30,6 @@ class Rig {
   final FakeLibrary library;
   final engine = FakeEngine();
   final focus = FakeFocus();
-  final sources = FakeRegistry();
   final found = <String, Duration>{};
   late final DevicePlayer player;
 
@@ -65,23 +63,6 @@ void main() {
           expect(time.pendingTimers, isEmpty, reason: 'no timer may outlive the player');
         }));
   }
-
-  test('a refused read is not asked for again', () async {
-    for (final kind in FailureKind.values) {
-      var asked = 0;
-      final s = ByteSource(
-        AudioStreamRef(url: Uri.parse('https://example.org/a'), mimeType: 'audio/mpeg', contentLength: 9, bitrate: 1),
-        (_, _) {
-          asked++;
-          return Stream.error(AppFailure(kind, 'No.'));
-        },
-      );
-      for (var i = 0; i < 3; i++) {
-        await expectLater(s.read(0, null).drain<void>(), throwsA(isA<AppFailure>().having((f) => f.kind, 'kind', kind)));
-      }
-      expect(asked, kind.isRefusal ? 1 : 3, reason: kind.name);
-    }
-  });
 
   test('a very long queue resumes at the right song', () => fakeAsync((time) {
         final library = FakeLibrary();
@@ -127,10 +108,9 @@ void main() {
       r.go(() => r.player.seek(const Duration(seconds: 20)));
       r.go(r.player.toggle);
       expect((r.now.status, r.engine.loads.last.$2.inSeconds), (PlayerStatus.playing, 20));
-      expect(r.sources.audius.resolved, hasLength(1));
     });
 
-    check('loop all goes round, loop one repeats without asking the source again', (r) {
+    check('loop all goes round, loop one repeats', (r) {
       r.play('ab', start: 1);
       r.go(() => r.player.setLoop(LoopMode.all));
       r.wait(61);
@@ -138,7 +118,6 @@ void main() {
       r.go(() => r.player.setLoop(LoopMode.one));
       r.wait(125);
       expect((r.title, r.now.status), ('a', PlayerStatus.playing));
-      expect(r.sources.audius.resolved, ['audius:b', 'audius:a']);
       r.go(r.player.next);
       expect(r.title, 'b');
     });
@@ -223,19 +202,22 @@ void main() {
 
   group('races', () {
     check('next, next, next ends on the last even when answers arrive backwards', (r) {
-      final waits = {for (final c in ['b', 'c', 'd']) c: Completer<void>()};
-      r.sources.audius.answers.addAll(waits);
+      final waits = {for (final c in ['b', 'c', 'd']) c: Completer<Duration?>()};
+      r.engine.onLoad = (s) => waits[FakeEngine.describe(s)] ?? const Duration(seconds: 60);
       r.play('abcd');
       r.go(r.player.next);
       r.go(r.player.next);
       r.go(r.player.next);
       expect((r.title, r.now.status, r.engine.playing), ('d', PlayerStatus.loading, false));
-      for (final c in ['d', 'b', 'c']) {
-        waits[c]!.complete();
+      for (final c in ['b', 'c']) {
+        waits[c]!.completeError(Exception('interrupted'));
+        r.settle();
+      }
+      for (final c in ['d']) {
+        waits[c]!.complete(const Duration(seconds: 60));
         r.settle();
       }
       expect((r.title, r.engine.heard), ('d', 'd'));
-      expect([for (final l in r.engine.loads) FakeEngine.describe(l.$1)], ['a', 'd']);
     });
 
     check('a new playAll beats one stuck in the engine, and its late error is ignored', (r) {
@@ -248,19 +230,9 @@ void main() {
       expect((r.title, r.now.status, r.engine.heard), ('x', PlayerStatus.playing, 'x'));
     });
 
-    check('a late failure to resolve does not touch the new track', (r) {
-      final slow = Completer<void>();
-      r.sources.audius.answers['a'] = slow;
-      r.play('a');
-      r.play('x');
-      slow.completeError(gone);
-      r.settle();
-      expect((r.title, r.now.status), ('x', PlayerStatus.playing));
-    });
-
     check('pausing while loading stays paused; pressing again plays', (r) {
-      final slow = Completer<void>();
-      r.sources.audius.answers['a'] = slow;
+      final slow = Completer<Duration?>();
+      r.engine.onLoad = (s) => FakeEngine.describe(s) == 'a' ? slow : const Duration(seconds: 60);
       r.play('a');
       r.go(r.player.toggle);
       expect(r.now.status, PlayerStatus.paused);
@@ -282,40 +254,62 @@ void main() {
     });
 
     check('removing the track that is loading', (r) {
-      final slow = Completer<void>();
-      r.sources.audius.answers['a'] = slow;
+      final slow = Completer<Duration?>();
+      r.engine.onLoad = (s) => FakeEngine.describe(s) == 'a' ? slow : const Duration(seconds: 60);
       r.play('ab');
       r.go(() => r.player.removeAt(0));
-      slow.complete();
+      slow.completeError(Exception('interrupted'));
       r.settle();
       expect((r.titles.join(), r.engine.heard), ('b', 'b'));
     });
 
     test('dispose while loading is quiet', () => fakeAsync((time) {
           final r = Rig(time);
-          final slow = Completer<void>();
-          r.sources.audius.answers['a'] = slow;
+          final slow = Completer<Duration?>();
+          r.engine.onLoad = (_) => slow;
           r.play('a');
           r.go(r.player.dispose);
           slow.complete();
           r.settle();
-          expect(r.engine.loads, isEmpty);
+          expect(r.engine.plays, 0);
         }));
   });
 
   group('failures', () {
+    check('a damaged file is opened once and reported', (r) {
+      r.play('a');
+      r.wait(20);
+      r.engine.fail(Exception('bad data'));
+      r.settle();
+      expect((r.now.status, r.at, r.engine.loads.length), (PlayerStatus.failed, 19, 1));
+      expect(r.now.failure!.message, contains('damaged'));
+      r.go(r.player.retry);
+      expect((r.now.status, r.engine.loads.last.$2.inSeconds), (PlayerStatus.playing, 19));
+    });
+
+    check('a stall is reported after 15 seconds', (r) {
+      r.play('a');
+      r.wait(10);
+      r.engine.stalled = true;
+      r.engine.phase(EnginePhase.buffering);
+      r.wait(5);
+      expect(r.now.status, PlayerStatus.loading);
+      r.wait(11);
+      expect((r.now.status, r.engine.loads.length), (PlayerStatus.failed, 1));
+    });
+
     check('a failed track says why, stops, and retry works', (r) {
-      r.sources.audius.answers['a'] = gone;
+      r.engine.onLoad = (_) => gone;
       r.play('ab');
       r.wait(30);
       expect((r.title, r.now.status, r.now.failure?.message), ('a', PlayerStatus.failed, 'Gone.'));
-      r.sources.audius.answers.clear();
+      r.engine.onLoad = (_) => null;
       r.go(r.player.retry);
       expect((r.now.status, r.now.failure), (PlayerStatus.playing, null));
     });
 
     check('one unavailable track in a row is skipped, two are not', (r) {
-      r.sources.audius.answers.addAll({'b': gone, 'd': gone, 'e': gone});
+      r.library.gone.addAll({'file:b', 'file:d', 'file:e'});
       r.play('abcdef');
       r.wait(61);
       expect((r.title, r.now.status), ('c', PlayerStatus.playing));
@@ -326,62 +320,17 @@ void main() {
     check('an all-unavailable queue on loop stops', (r) {
       r.play('ab');
       r.go(() => r.player.setLoop(LoopMode.all));
-      r.sources.audius.answers.addAll({'a': gone, 'b': gone});
+      r.library.gone.addAll({'file:a', 'file:b'});
       r.go(r.player.next);
       expect(r.now.status, PlayerStatus.failed);
-      expect(r.sources.audius.resolved, hasLength(3));
+      expect(r.engine.loads, hasLength(1));
     });
 
     check('other failures never skip', (r) {
-      r.sources.audius.answers['b'] = const AppFailure(FailureKind.offline, 'Offline.');
       r.play('abc');
+      r.engine.onLoad = (_) => const AppFailure(FailureKind.offline, 'Offline.');
       r.go(r.player.next);
       expect((r.title, r.now.status), ('b', PlayerStatus.failed));
-    });
-
-    check('an expired link is opened again once at the same place', (r) {
-      r.play('a');
-      r.wait(20);
-      r.engine.fail(Exception('403'));
-      r.settle();
-      expect(r.now.status, PlayerStatus.playing);
-      expect(r.engine.loads.last.$2.inSeconds, closeTo(20, 1));
-      expect(r.sources.audius.resolved, hasLength(2));
-      r.wait(5);
-      r.engine.fail(Exception('403'));
-      r.settle();
-      expect(r.now.status, PlayerStatus.failed);
-      expect(r.at, closeTo(25, 1));
-      r.go(r.player.retry);
-      expect(r.engine.loads.last.$2.inSeconds, closeTo(25, 1));
-    });
-
-    check('a stall is opened again after 15 seconds, then reported', (r) {
-      r.play('a');
-      r.wait(10);
-      r.engine.stalled = true;
-      r.engine.phase(EnginePhase.buffering);
-      r.wait(5);
-      expect(r.now.status, PlayerStatus.loading);
-      r.wait(11);
-      expect(r.engine.loads, hasLength(2));
-      r.wait(16);
-      expect((r.now.status, r.now.failure?.kind), (PlayerStatus.failed, FailureKind.offline));
-    });
-
-    check('a refusal by the service is never tried again', (r) {
-      const no = AppFailure(FailureKind.needsVerification, 'The service wants a check.');
-      r.go(() => r.player.playAll([track('other:v')]));
-      r.wait(10);
-      final source = r.engine.loaded! as ByteSource;
-      r.sources.other.readError = no;
-      expectLater(source.read(5, 9), emitsError(no));
-      r.settle();
-      expect(r.sources.other.reads, [(5, 9)]);
-      r.engine.fail(Exception('source error'));
-      r.settle();
-      expect((r.now.status, r.now.failure), (PlayerStatus.failed, no));
-      expect(r.sources.other.resolved, hasLength(1));
     });
 
     check('a load that hangs gives up with a sentence', (r) {
@@ -389,14 +338,6 @@ void main() {
       r.play('a');
       r.wait(31);
       expect((r.now.status, r.now.failure?.kind), (PlayerStatus.failed, FailureKind.offline));
-    });
-
-    check('a connection dropped early is not taken for the end', (r) {
-      r.play('ab');
-      r.wait(20);
-      r.engine.end();
-      r.settle();
-      expect((r.title, r.now.status, r.engine.loads.last.$2.inSeconds), ('a', PlayerStatus.playing, 19));
     });
 
     check('an engine that reports zero at the end still moves on', (r) {
@@ -420,52 +361,31 @@ void main() {
   });
 
   group('local files', () {
-    check('a downloaded copy is used without asking the source', (r) {
-      r.library.local['audius:a'] = '/copy.mp3';
-      r.play('a');
-      expect((r.engine.heard, r.sources.audius.resolved.length), ('/copy.mp3', 0));
-    });
-
-    check('a damaged copy falls back to streaming', (r) {
-      r.library.local['audius:a'] = '/copy.mp3';
-      r.engine.onLoad = (s) => s is FileSource ? Exception('bad') : const Duration(seconds: 60);
-      r.play('a');
-      expect(r.engine.heard, 'a');
-    });
-
     check('own files report their length once known', (r) {
       r.engine.onLoad = (_) => const Duration(seconds: 90);
-      r.library.local['file:1'] = '/there/x.mp3';
       r.go(() => r.player.playAll([track('file:1', seconds: 0, link: '/there/x.mp3')]));
-      expect(r.engine.heard, '/there/x.mp3');
+      expect(r.engine.heard, '1');
       expect(r.found, {'file:1': const Duration(seconds: 90)});
       expect(r.player.duration.value.inSeconds, 90);
       expect(r.now.current!.duration.inSeconds, 90);
     });
 
     check('a missing file says so', (r) {
+      r.library.gone.add('file:1');
       r.go(() => r.player.playAll([track('file:1', link: '/gone.mp3')]));
       expect(r.now.failure?.message, contains('moved or deleted'));
     });
 
-    check('mp3 sites are fetched directly, others through their source', (r) {
-      r.play('a');
-      expect(r.engine.loaded, isA<UrlSource>());
-      r.go(() => r.player.playAll([track('other:v')]));
-      expect(r.engine.loaded, isA<ByteSource>());
-    });
   });
 
   group('songs another player plays', () {
     void remote(Rig r, [String ids = 'youtube:v']) =>
         r.go(() => r.player.playAll([for (final id in ids.split(' ')) track(id)]));
 
-    check('go to the engine by name, without asking the source or the disk', (r) {
-      r.library.local['youtube:v'] = '/copy.mp3';
+    check('go to the engine by name, without looking on the disk', (r) {
       remote(r);
       expect(r.engine.loaded, isA<RemoteSource>());
       expect((r.engine.heard, r.now.status), ('youtube:v', PlayerStatus.playing));
-      expect(r.sources.sources['youtube']!.resolved, isEmpty);
     });
 
     check('the sound is given up for them and taken again afterwards', (r) {
@@ -534,36 +454,16 @@ void main() {
       expect(r.title, 'youtube:d');
     });
 
-    check('YouTube songs left in the queue stay silent once it is switched off', (r) {
-      r.go(() => r.player.playAll([track('a'), track('youtube:v')]));
-      r.library.settings['youtube'] = false;
-      r.go(r.player.next);
-      expect((r.now.status, r.engine.heard), (PlayerStatus.failed, null));
-      expect(r.now.failure!.message, contains('switched off'));
-    });
-
-    test('a queue with Spotify songs that came with a backup is not taken up', () => fakeAsync((time) {
-          final library = FakeLibrary();
-          final r = Rig(time, library: library);
-          r.play('ab');
-          r.go(r.player.dispose);
-          library.settings[DevicePlayer.queueKey] =
-              (library.settings[DevicePlayer.queueKey]! as String).replaceFirst('audius:b', 'spotify:b');
-          final again = Rig(time, library: library);
-          expect(again.titles, isEmpty);
-          again.go(again.player.dispose);
-        }));
-
     check('an end that comes early is still the end', (r) {
-      remote(r, 'spotify:v spotify:w');
+      remote(r, 'youtube:v youtube:w');
       r.wait(5);
       r.engine.end();
       r.settle();
-      expect((r.title, r.engine.loads.length), ('spotify:w', 2));
+      expect((r.title, r.engine.loads.length), ('youtube:w', 2));
     });
 
     check('paused and resumed over there, without being told twice', (r) {
-      remote(r, 'spotify:v spotify:w');
+      remote(r, 'youtube:v youtube:w');
       r.wait(5);
       final (plays, pauses) = (r.engine.plays, r.engine.pauses);
       r.engine.playing = false;
@@ -582,12 +482,12 @@ void main() {
       r.settle();
       expect(r.now.status, PlayerStatus.playing);
       r.wait(56);
-      expect((r.title, r.now.status, r.engine.heard), ('spotify:w', PlayerStatus.playing, 'spotify:w'));
+      expect((r.title, r.now.status, r.engine.heard), ('youtube:w', PlayerStatus.playing, 'youtube:w'));
       // The app's own button still works in between.
       r.engine.phase(EnginePhase.idle);
       r.settle();
       r.go(r.player.toggle);
-      expect((r.now.status, r.engine.heard), (PlayerStatus.playing, 'spotify:w'));
+      expect((r.now.status, r.engine.heard), (PlayerStatus.playing, 'youtube:w'));
     });
 
     check('our own songs are not turned around by the same news', (r) {
@@ -601,40 +501,12 @@ void main() {
       expect(r.now.status, PlayerStatus.paused);
     });
 
-    check('YouTube songs join the history, Spotify songs do not', (r) {
+    check('they join the history', (r) {
       remote(r);
-      r.wait(12);
-      remote(r, 'spotify:v');
       r.wait(12);
       expect(r.library.recents, ['youtube:v']);
     });
 
-    check('Spotify songs keep to their own queue', (r) {
-      r.play('a');
-      expectLater(r.player.addToQueue(track('spotify:v')), throwsA(isA<AppFailure>()));
-      expectLater(r.player.playNext(track('spotify:v')), throwsA(isA<AppFailure>()));
-      r.settle();
-      expect(r.titles, ['a']);
-      remote(r, 'spotify:v');
-      expectLater(r.player.addToQueue(track('a')), throwsA(isA<AppFailure>()));
-      r.go(() => r.player.addToQueue(track('spotify:w')));
-      expect(r.titles, ['spotify:v', 'spotify:w']);
-    });
-
-    test('a Spotify queue is not written down, a YouTube one is', () => fakeAsync((time) {
-          for (final (id, kept) in [('spotify:v', false), ('youtube:v', true)]) {
-            final library = FakeLibrary();
-            final r = Rig(time, library: library);
-            r.go(() => r.player.setLoop(LoopMode.all));
-            r.go(() => r.player.playAll([track(id)], label: 'My list'));
-            r.wait(12);
-            r.go(r.player.dispose);
-            expect('${library.settings}', kept ? contains(id) : isNot(anyOf(contains('spotify'), contains('My list'))));
-            final again = Rig(time, library: library);
-            expect((again.title, again.now.loop), (kept ? id : null, LoopMode.all));
-            again.go(again.player.dispose);
-          }
-        }));
   });
 
   group('out of sight', () {
@@ -689,16 +561,6 @@ void main() {
       expect(r.title, 'b');
     });
 
-    check('a stall is noticed after the same 15 seconds', (r) {
-      see(AppLifecycleState.hidden);
-      r.play('a');
-      r.wait(10);
-      r.engine.stalled = true;
-      r.wait(14);
-      expect(r.engine.loads, hasLength(1));
-      r.wait(2);
-      expect(r.engine.loads, hasLength(2));
-    });
   });
 
   group('history', () {
@@ -817,6 +679,27 @@ void main() {
   });
 
   group('restore', () {
+    test('songs from services of earlier versions are left out of the last queue', () => fakeAsync((time) {
+          final library = FakeLibrary();
+          final r = Rig(time, library: library);
+          r.go(() => r.player.setLoop(LoopMode.all));
+          r.go(() => r.player.setShuffle(true));
+          r.play('abc', start: 2);
+          r.wait(5);
+          r.go(r.player.dispose);
+          final saved = library.settings[DevicePlayer.queueKey]! as String;
+          library.settings[DevicePlayer.queueKey] = saved.replaceFirst('file:a', 'audius:a');
+          final some = Rig(time, library: library);
+          expect(some.titles, unorderedEquals(['b', 'c']));
+          expect((some.title, some.now.loop), ('c', LoopMode.all));
+          some.go(some.player.dispose);
+          library.settings[DevicePlayer.queueKey] = saved.replaceAll('file:', 'archive:');
+          final none = Rig(time, library: library);
+          expect(none.now.queue, isEmpty);
+          expect(none.now.status, PlayerStatus.idle);
+          none.go(none.player.dispose);
+        }));
+
     test('queue, order, modes and position come back paused', () => fakeAsync((time) {
           final library = FakeLibrary();
           final first = Rig(time, library: library);
@@ -869,13 +752,13 @@ void main() {
       expect(h.mediaItem.value, isNull);
       r.play('ab');
       expect((h.mediaItem.value!.title, h.playbackState.value.playing), ('a', true));
-      final slow = Completer<void>();
-      r.sources.audius.answers['b'] = slow;
+      final slow = Completer<Duration?>();
+      r.engine.onLoad = (s) => FakeEngine.describe(s) == 'b' ? slow : const Duration(seconds: 60);
       r.go(h.skipToNext);
       expect(h.mediaItem.value!.title, 'b');
       expect((h.playbackState.value.playing, h.playbackState.value.processingState.name), (true, 'buffering'));
       r.go(h.skipToPrevious);
-      slow.complete();
+      slow.completeError(Exception('interrupted'));
       r.go(h.pause);
       expect((r.now.status, h.playbackState.value.playing), (PlayerStatus.paused, false));
       r.go(h.play);
@@ -888,7 +771,7 @@ void main() {
 
     check('shows nothing for songs another player plays, and comes back for ours', (r) {
       final h = MediaSessionHandler()..attach(r.player);
-      r.go(() => r.player.playAll([track('spotify:v')]));
+      r.go(() => r.player.playAll([track('youtube:v')]));
       expect((h.mediaItem.value, h.playbackState.value.playing), (null, false));
       r.play('a');
       expect((h.mediaItem.value!.title, h.playbackState.value.playing), ('a', true));
@@ -914,7 +797,7 @@ void main() {
     });
 
     test('only safe picture links are passed on', () {
-      Track art(String? url) => Track(id: 'audius:a', title: 'a', artist: '', duration: Duration.zero, artUrl: url);
+      Track art(String? url) => Track(id: 'youtube:a', title: 'a', artist: '', duration: Duration.zero, artUrl: url);
       expect(mediaItemFor(art('https://x.org/a.jpg'), Duration.zero).artUri, isNotNull);
       expect(mediaItemFor(art('http://x.org/a.jpg'), Duration.zero).artUri, isNull);
       expect(mediaItemFor(art(null), Duration.zero).duration, isNull);

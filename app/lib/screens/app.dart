@@ -14,7 +14,6 @@ import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/feedback.dart';
 import '../device/wheel_input.dart';
-import '../spotify/spotify_link.dart';
 import '../youtube/youtube_stage.dart';
 import 'home.dart';
 import 'now_playing.dart';
@@ -51,12 +50,10 @@ String plain(Object e) => e is AppFailure ? e.message : 'Something went wrong. T
 class App {
   App({
     required this.library,
-    required this.sources,
+    required this.music,
     required this.player,
     required this.system,
     required this.art,
-    required this.canDownload,
-    this.spotify,
     this.youtube,
     WheelFeedback? feedback,
   }) {
@@ -71,14 +68,12 @@ class App {
   }
 
   final Library library;
-  final SourceRegistry sources;
+  final MusicSource music;
   final Player player;
   final SystemPort system;
   final ArtStore art;
-  final Future<bool> Function(MusicSource source, String trackId) canDownload;
 
-  /// Null where they are not available, as in most tests.
-  final SpotifyLink? spotify;
+  /// Null where it is not available, as in most tests.
   final YouTubeStage? youtube;
   late final DeviceNav nav;
   late final WheelInput input;
@@ -86,9 +81,6 @@ class App {
 
   /// The skin being tried in settings, before it is chosen.
   final ValueNotifier<int?> trySkin = ValueNotifier(null);
-
-  /// Downloads begun since the app opened, newest first; the library does not list unfinished ones.
-  final ValueNotifier<List<Track>> started = ValueNotifier(const []);
 
   AppFailure? _shown;
 
@@ -101,22 +93,6 @@ class App {
     }
     _shown = f;
     if (nav.top.name != 'now') nav.say(f.message);
-  }
-
-  bool get youtubeOn => library.setting('youtube', true);
-  bool allowed(Track t) => t.source != 'youtube' || youtubeOn;
-
-  /// Sources that can be searched.
-  List<MusicSource> get searchable => [
-        for (final s in sources.all)
-          if (s.key != 'file' && (s.key != 'youtube' || youtubeOn)) s,
-      ];
-
-  String sourceName(Track t) {
-    for (final s in sources.all) {
-      if (s.key == t.source) return s.name;
-    }
-    return t.source;
   }
 
   /// Runs something that may fail and reports the outcome in one line.
@@ -132,25 +108,12 @@ class App {
     }
   }
 
-  /// Adds to the queue, or says why the song cannot join it.
-  Future<void> enqueue(Track t, {required bool next}) async {
-    final now = player.state.value.current;
-    if (!allowed(t)) return nav.say('YouTube is switched off. Turn it on in settings to play this.');
-    if (now != null && !mayShareList(now, t)) {
-      return nav.say('Spotify songs can only be queued with other Spotify songs.');
-    }
-    await attempt(() => next ? player.playNext(t) : player.addToQueue(t),
-        done: next ? 'Playing next.' : 'Added to the queue.');
-  }
+  Future<void> enqueue(Track t, {required bool next}) => attempt(
+      () => next ? player.playNext(t) : player.addToQueue(t),
+      done: next ? 'Playing next.' : 'Added to the queue.');
 
   void play(List<Track> tracks, int start, {String? label}) {
-    final chosen = tracks[start];
-    if (!allowed(chosen)) {
-      nav.say('YouTube is switched off. Turn it on in settings to play this.');
-      return;
-    }
-    final list = tracks.where((t) => allowed(t) && mayShareList(t, chosen)).toList();
-    unawaited(attempt(() => player.playAll(list, start: list.indexOf(chosen), label: label)));
+    unawaited(attempt(() => player.playAll(tracks, start: start, label: label)));
     openNowPlaying();
   }
 
@@ -164,18 +127,6 @@ class App {
   Future<void> like(Track t) async {
     final was = library.isLiked(t.id);
     await attempt(() => library.toggleLike(t), done: was ? 'Removed from liked songs.' : 'Added to liked songs.');
-  }
-
-  Future<void> download(Track t) async {
-    await attempt(() async {
-      nav.say('Checking whether this song may be saved.');
-      if (!await canDownload(sources.of(t.id), t.id)) {
-        throw const AppFailure(FailureKind.unavailable, 'The artist does not allow a copy of this song.');
-      }
-      started.value = [t, ...started.value.where((x) => x != t)];
-      nav.say('Downloading. You can follow it in downloads.');
-      await library.startDownload(t);
-    });
   }
 
   /// Adds to a tape side, or says by how much it does not fit.
@@ -205,7 +156,6 @@ class App {
     feedback.dispose();
     nav.dispose();
     trySkin.dispose();
-    started.dispose();
   }
 }
 
@@ -220,13 +170,6 @@ String? tapeProblem(Mixtape m, TapeSide side, Track t) {
 String left(Duration d) => d.inSeconds < 60 ? '${d.inSeconds.clamp(0, 59)} sec' : '${d.inMinutes} min';
 
 String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
-
-String megabytes(int bytes) {
-  if (bytes <= 0) return '0 MB';
-  final mb = bytes / (1024 * 1024);
-  if (mb >= 1024) return '${(mb / 1024).toStringAsFixed(1)} GB';
-  return mb < 1 ? 'under 1 MB' : '${mb.round()} MB';
-}
 
 /// Reads a small text file without letting a wrong choice fill the memory.
 Future<String> readSmallText(Stream<List<int>> bytes, {int max = 50 * 1024 * 1024}) async {

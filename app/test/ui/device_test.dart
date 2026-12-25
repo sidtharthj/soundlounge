@@ -7,14 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soundlounge/core/contracts.dart';
 import 'package:soundlounge/core/models.dart';
 import 'package:soundlounge/device/click_wheel.dart';
-import 'package:soundlounge/device/dithered_art.dart';
 import 'package:soundlounge/device/wheel_list.dart';
 import 'package:soundlounge/screens/now_playing.dart';
 import 'package:soundlounge/screens/settings.dart';
 import 'package:soundlounge/screens/tracks.dart';
 
 import 'fakes.dart';
-import 'shots_test.dart' show screens, spotifySongs, youTubeSongs;
+import 'shots_test.dart' show screens;
 import 'support.dart';
 
 void main() {
@@ -238,16 +237,19 @@ void main() {
     await show(t, r);
     r.app.openSearch();
     await settle(t);
-    r.sources.audius.onSearch = (_) async => [];
+    r.music.onSearch = (_) async => [];
     await t.enterText(find.byType(EditableText), 'zzz');
     await t.testTextInput.receiveAction(TextInputAction.search);
     await settle(t);
     expect(find.text('No songs found'), findsOneWidget);
-    r.sources.archive.failure = const AppFailure(FailureKind.rateLimited, 'Too busy.');
-    await t.tap(find.text('Search Internet Archive'));
+    r.music
+      ..onSearch = null
+      ..failure = const AppFailure(FailureKind.rateLimited, 'Too busy.');
+    await t.enterText(find.byType(EditableText), 'harbour');
+    await t.testTextInput.receiveAction(TextInputAction.search);
     await settle(t);
     expect(find.text('Too busy.'), findsOneWidget);
-    r.sources.archive.failure = null;
+    r.music.failure = null;
     await t.tap(find.text('Try again'));
     await settle(t);
     expect(find.text('Last bus home'), findsOneWidget);
@@ -287,41 +289,21 @@ void main() {
     }
   });
 
-  testWidgets('YouTube is there unless it is switched off', (t) async {
-    final r = Rig()..fill();
+  testWidgets('a pasted link has to be from YouTube', (t) async {
+    final r = Rig();
     await show(t, r);
-    expect(r.app.searchable.map((s) => s.key), ['audius', 'archive', 'youtube']);
-    r.app.play(youTubeSongs, 0);
+    r.app.openSearch();
     await settle(t);
-    expect(r.player.state.value.queue, youTubeSongs);
-    r.library.settings['source'] = 'youtube';
-    unawaited(r.app.nav.push('YouTube', (_) => const YouTubeSetting()));
+    for (final (link, says) in [('https://open.spotify.com/track/x', 'That is not a YouTube link.'), ('hello', 'There is no link to paste. Copy one first.')]) {
+      r.system.clipboard = link;
+      await t.tap(find.text('Paste a link'));
+      await settle(t);
+      expect(r.app.nav.notice.value, says);
+    }
+    r.system.clipboard = 'https://www.youtube.com/watch?v=x';
+    await t.tap(find.text('Paste a link'));
     await settle(t);
-    await t.tap(find.text('Switch off'));
-    await settle(t);
-    expect(r.player.state.value.status, PlayerStatus.paused);
-    expect(r.library.settings['source'], 'audius');
-    expect(r.app.searchable.map((s) => s.key), ['audius', 'archive']);
-    r.app.play([youTubeSongs[1]], 0);
-    await settle(t);
-    expect(r.player.state.value.queue, youTubeSongs, reason: 'nothing new was started');
-    expect(r.app.nav.notice.value, startsWith('YouTube is switched off.'));
-  });
-
-  testWidgets('a Spotify cover is whole and untouched, and leads to Spotify', (t) async {
-    final r = Rig()..fill();
-    await show(t, r);
-    await screens['now_spotify']!(t, r);
-    await settle(t);
-    await loadArt(t);
-    expect(find.byType(DitheredArt), findsNothing);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
-    final image = t.widget<Image>(find.byType(Image));
-    expect(image.fit, BoxFit.contain);
-    expect(image.image, isA<MemoryImage>());
-    await t.tap(find.text('Play on Spotify'));
-    await settle(t);
-    expect(r.system.opened, [Uri.parse(spotifySongs[0].link!)]);
+    expect(find.text('Last bus home'), findsOneWidget);
   });
 
   testWidgets('trying a skin and going back undoes it', (t) async {

@@ -3,7 +3,7 @@
 #ifndef Bundle
   #define Bundle "..\app\build\windows\x64\runner\Release"
 #endif
-#define AppVersion "2.1.0"
+#define AppVersion "2.2.0"
 
 [Setup]
 ; New id on purpose: this is a separate app from the old Sound Lounge 1.x.
@@ -43,4 +43,4 @@ Name: "{autodesktop}\SoundLounge"; Filename: "{app}\soundlounge.exe"; Tasks: des
 [Run]
 Filename: "{app}\soundlounge.exe"; Description: "Open SoundLounge"; Flags: nowait postinstall skipifsilent
 
-; The library in %APPDATA%\SoundLounge (likes, tapes, downloads) is kept on uninstall.
+; The library in %APPDATA%\SoundLounge (likes, playlists, tapes, own files) is kept on uninstall.

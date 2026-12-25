@@ -6,7 +6,6 @@ const maxTracksPerSide = 200;
 
 /// Why [t] cannot go on that side, as one sentence, or null when it can.
 String? whyNotOnSide(Mixtape m, TapeSide side, Track t) {
-  if (t.source == 'spotify') return 'Spotify songs cannot go on a tape. They stay in the Spotify section.';
   if (m.side(side).contains(t)) return '"${t.title}" is already on this side.';
   if (t.duration <= Duration.zero) {
     return 'The length of "${t.title}" is not known yet, so it cannot go on a tape. Play it once first.';

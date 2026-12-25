@@ -1,6 +1,6 @@
 # SoundLounge
 
-A pocket music player that sits on your desktop or in your phone, with a click wheel you actually turn.
+A pocket YouTube music player that sits on your desktop or in your phone, with a click wheel you actually turn.
 For Windows, Android and Mac. No adverts of its own, no tracking.
 
 ![SoundLounge on the desktop](docs/device.png)
@@ -8,35 +8,25 @@ For Windows, Android and Mac. No adverts of its own, no tracking.
 ## What it does
 
 - **Click wheel.** Spin to scroll, change the volume or seek. Touch, mouse and keyboard work too.
-- **No window frame.** On Windows and Mac you only see the device. Drag its body to move it, pull an edge to resize it.
-- **Keeps playing in the background.** On Windows and Mac, closing it during a song leaves it playing from the tray or menu bar.
+- **No window frame.** On Windows and Mac you only see the device. It opens in a
+  quarter of the screen; drag its body to move it, pull an edge to resize it.
 - **Playlists and mixtapes.** Ordinary playlists without limits, or a 60 or 90 minute cassette with two sides.
 - **Your own files, likes, queue, sleep timer and backups.**
 - **Four colours**, with cover art redrawn in dots.
 
 ## Where the music comes from
 
-| Source | What you need | Downloads |
-|---|---|---|
-| Audius | Nothing | When the artist allows it |
-| Internet Archive | Nothing | Yes |
-| Your own files | The files | They are already yours |
-| YouTube | Nothing; signing in is optional | No |
-| Spotify | Spotify Premium and a free client ID | No |
+Everything you search for comes from YouTube, and you can play as a guest or sign in under **YouTube account** on the
+home screen. You sign in on Google's own page, on Windows in a browser window beside the app;
+SoundLounge never sees your password.
 
-YouTube songs play in YouTube's own small player. It has to stay visible, so they pause when the app is hidden,
-and YouTube's adverts stay unless your account is free of them.
+- Songs play in YouTube's own small player. It has to stay visible, so they pause when the app is hidden or minimised.
+- YouTube's adverts stay, unless the account you signed in with is free of them.
+- Songs cannot be downloaded.
+- Signing in does not bring your YouTube playlists or likes into SoundLounge.
 
-Spotify songs keep their own section and queue, because Spotify does not allow mixing them with other services.
-
-## Linking Spotify
-
-1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and create an app.
-2. Add the redirect addresses that SoundLounge shows under **Spotify** on the home screen, and tick **Web API**.
-3. Paste the client ID into SoundLounge and sign in. Your browser opens for this; SoundLounge never sees your password.
-
-Your liked songs, your own playlists and recently played songs are then brought over. Spotify does not share the songs
-of playlists you only follow. **Disconnect** removes everything again.
+Audio files of your own can be added under **My files**. Those also play in the background: on Windows and Mac, closing
+the app during such a song leaves it playing from the tray or menu bar.
 
 ## Building it
 
@@ -61,4 +51,4 @@ signed by Apple, so the first time you have to allow it under **System Settings 
 - `packaging/`: the Windows installer script
 
 SoundLounge 1.x, the original Python and React version, is in the git history up to commit `3ab709c`.
-SoundLounge is not connected with Spotify, YouTube, Audius or the Internet Archive.
+SoundLounge is not connected with YouTube or Google.

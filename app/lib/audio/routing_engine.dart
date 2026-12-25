@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'engine.dart';
 
 class RoutingEngine implements AudioEngine {
-  /// [remotes] by track source, for example 'youtube' and 'spotify'.
+  /// [remotes] by track source, for example 'youtube'.
   RoutingEngine(this._local, this._remotes) : _active = _local {
     for (final e in {_local, ..._remotes.values}) {
       _subs
@@ -83,7 +83,7 @@ class RoutingEngine implements AudioEngine {
     for (final s in _subs) {
       unawaited(s.cancel());
     }
-    // Side by side: the app is closing, and a slow one must not keep Spotify from being stopped.
+    // Side by side: the app is closing, and a slow one must not keep the others from being stopped.
     await Future.wait([for (final e in {_local, ..._remotes.values}) _quietly(e.dispose())]);
     await _phases.close();
     await _durations.close();

@@ -10,10 +10,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_all/webview_all.dart';
+import 'package:webview_all_android/webview_all_android.dart';
 import 'package:webview_all_windows/webview_all_windows.dart';
 
 import '../core/models.dart';
 import 'player_page.dart';
+import 'youtube_stage.dart';
 
 /// What the player needs from a web view. Tests replace it with a fake.
 abstract interface class PlayerWeb {
@@ -57,6 +59,11 @@ class SystemPlayerWeb implements PlayerWeb {
     final view = await _newView();
     try {
       await view.setBackgroundColor(const Color(0xFF000000));
+      // YouTube's player is a frame in our page. Android keeps the user's sign-in from it unless told otherwise.
+      if (view.platform case final AndroidWebViewController android) {
+        await AndroidWebViewCookieManager(const PlatformWebViewCookieManagerCreationParams())
+            .setAcceptThirdPartyCookies(android, true);
+      }
       await view.addJavaScriptChannel('Host', onMessageReceived: (m) {
         final Object? said;
         try {
@@ -108,6 +115,67 @@ class SystemPlayerWeb implements PlayerWeb {
   Future<void> close() => _view.platform.closeWebViewSession();
 }
 
+final _signInStart =
+    Uri.https('accounts.google.com', '/ServiceLogin', {'service': 'youtube', 'continue': 'https://www.youtube.com/'});
+
+/// WebView2 opens a real browser window for pages that ask for one. Unlike the user's own browser, that
+/// window has the same profile as the player, so a sign-in there counts here.
+class BrowserSignIn implements SignInWindow {
+  BrowserSignIn({required this.onSignedIn});
+  final VoidCallback onSignedIn;
+
+  /// Never on screen. It asks for the window, and looks up whether the user is signed in.
+  Future<WebViewController>? _view;
+  Completer<bool?>? _asked;
+  bool _closed = false;
+
+  Future<WebViewController> _open() async {
+    await _prepare();
+    final view = WebViewController.fromPlatformCreationParams(
+        const WindowsWebViewControllerCreationParams(popupWindowPolicy: WindowsPopupWindowPolicy.allow));
+    await view.setJavaScriptMode(JavaScriptMode.unrestricted);
+    void answer(bool? v) => _asked?.isCompleted == false ? _asked!.complete(v) : null;
+    await view.setNavigationDelegate(NavigationDelegate(
+      // Google sends those who are signed in straight on to YouTube.
+      onPageStarted: (url) => signInOutcome(url) == true ? answer(true) : null,
+      onPageFinished: (url) => Uri.tryParse(url)?.host == 'accounts.google.com' ? answer(false) : null,
+      onWebResourceError: (e) => e.isForMainFrame ?? true ? answer(null) : null,
+    ));
+    return view;
+  }
+
+  @override
+  Future<void> show() async {
+    final view = await (_view ??= _open());
+    if (_closed) return;
+    await view.runJavaScript('window.open(${jsonEncode('$_signInStart')}, "_blank", "popup,width=480,height=720")');
+  }
+
+  @override
+  Future<bool?> check() async {
+    if (_asked case final a? when !a.isCompleted) return a.future;
+    final asked = _asked = Completer<bool?>();
+    try {
+      final view = await (_view ??= _open());
+      await view.loadRequest(_signInStart);
+      final ok = await asked.future.timeout(const Duration(seconds: 20), onTimeout: () => null);
+      if (ok ?? false) onSignedIn();
+      return ok;
+    } catch (e) {
+      debugPrint('The sign-in could not be looked up: $e');
+      return null;
+    } finally {
+      if (!asked.isCompleted) asked.complete(null);
+    }
+  }
+
+  @override
+  void close() {
+    _closed = true;
+    _view?.then((v) => v.platform.closeWebViewSession()).ignore();
+  }
+}
+
 /// Google's sign-in page, in the same browser profile as the player.
 class SignInView extends StatefulWidget {
   const SignInView({super.key, required this.onDone});
@@ -119,8 +187,6 @@ class SignInView extends StatefulWidget {
 }
 
 class _SignInViewState extends State<SignInView> {
-  static final _start = Uri.https('accounts.google.com', '/ServiceLogin',
-      {'service': 'youtube', 'continue': 'https://www.youtube.com/'});
   WebViewController? _view;
   bool _done = false;
 
@@ -148,7 +214,7 @@ class _SignInViewState extends State<SignInView> {
         await r.reject();
         _openOutside(url);
       });
-      await view.loadRequest(_start);
+      await view.loadRequest(_signInStart);
     } catch (e) {
       debugPrint('The sign-in page did not open: $e');
       _finish(null);

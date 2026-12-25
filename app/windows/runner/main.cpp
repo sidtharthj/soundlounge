@@ -47,7 +47,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Size size(420, 800);
+  // The most it starts with. Usually less, see DeviceFrame::StartBounds.
+  Win32Window::Size size(512, 800);
   if (!window.Create(L"SoundLounge", size)) {
     return EXIT_FAILURE;
   }

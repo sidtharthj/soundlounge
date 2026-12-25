@@ -79,38 +79,24 @@ class SongHeading extends StatelessWidget {
 
 /// The options that apply to a song wherever it is.
 List<WheelRow> songActions(App app, Track t) {
-  final source = app.sources.all.where((s) => s.key == t.source).firstOrNull;
-  final d = app.library.download(t.id);
-  final credit = WheelRow(t.source == 'file' ? 'File details' : 'Credit and link',
+  final credit = WheelRow(t.isFile ? 'File details' : 'Credit and link',
       chevron: true,
-      onSelect: () => app.nav.push<void>(t.source == 'file' ? 'File details' : 'Credit', (_) => CreditScreen(track: t)));
-  // Spotify's songs may not be kept in our lists or saved, and it gives no similar songs.
-  if (t.source == 'spotify') return [credit];
+      onSelect: () => app.nav.push<void>(t.isFile ? 'File details' : 'Credit', (_) => CreditScreen(track: t)));
   return [
     WheelRow(app.library.isLiked(t.id) ? 'Unlike' : 'Like',
         glyph: app.library.isLiked(t.id) ? Glyph.heart : null, onSelect: () => app.like(t)),
     WheelRow('Add to a playlist',
         chevron: true, onSelect: () => app.nav.push<void>('Add to a playlist', (_) => PickPlaylist(track: t))),
     WheelRow('Add to a tape', chevron: true, onSelect: () => app.nav.push<void>('Add to a tape', (_) => PickTape(track: t))),
-    if (source != null && source.canDownload && app.allowed(t))
-      switch (d.status) {
-        DownloadStatus.none => WheelRow('Download', onSelect: () => app.download(t)),
-        DownloadStatus.queued => WheelRow('Cancel download', detail: 'Waiting', onSelect: () => app.attempt(() => app.library.removeDownload(t.id))),
-        DownloadStatus.running => WheelRow('Cancel download',
-            detail: '${(d.progress * 100).round()}%', onSelect: () => app.attempt(() => app.library.removeDownload(t.id))),
-        DownloadStatus.done =>
-          WheelRow('Delete download', onSelect: () => app.attempt(() => app.library.removeDownload(t.id), done: 'Download deleted.')),
-        DownloadStatus.failed => WheelRow('Try download again', onSelect: () => app.download(t)),
-      },
-    if (source != null && t.source != 'file' && app.allowed(t))
+    if (t.isYouTube)
       WheelRow('Similar songs',
           chevron: true,
           onSelect: () => app.nav.push<void>(
               'Similar songs',
               (_) => LoadedTracks(
-                    load: () async => (title: 'Similar to ${t.title}', tracks: await source.related(t)),
-                    waiting: 'Asking ${source.name} for songs like this one.',
-                    empty: '${source.name} has no suggestions for this song.',
+                    load: () async => (title: 'Similar to ${t.title}', tracks: await app.music.related(t)),
+                    waiting: 'Asking YouTube for songs like this one.',
+                    empty: 'YouTube has no suggestions for this song.',
                   ))),
     credit,
   ];
@@ -123,7 +109,7 @@ class CreditScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context), skin = SkinScope.of(context);
-    final isFile = track.source == 'file', spotify = track.source == 'spotify';
+    final isFile = track.isFile;
     final link = track.link;
     final uri = link == null || isFile ? null : Uri.tryParse(link);
     final web = uri != null && (uri.scheme == 'https' || uri.scheme == 'http');
@@ -141,8 +127,7 @@ class CreditScreen extends StatelessWidget {
           line('Title', track.title),
           line('Artist', track.artist),
           if (track.album case final a?) line('Album', a),
-          if (!isFile) line('From', spotify ? 'Spotify' : app.sourceName(track)),
-          if (!isFile && !spotify) line('Licence', track.license ?? 'Not stated by ${app.sourceName(track)}'),
+          if (!isFile) line('From', 'YouTube'),
           if (link != null) line(isFile ? 'File' : 'Page', link),
         ]),
       ),
@@ -338,8 +323,8 @@ class ErrorList extends StatelessWidget {
       rows: [
         WheelRow('Try again', onSelect: retry),
         ...more,
-        if (offline && app.library.downloaded.isNotEmpty)
-          WheelRow('Play a download', onSelect: () => app.play(app.library.downloaded, 0, label: 'Downloads')),
+        if (offline && app.library.files.isNotEmpty)
+          WheelRow('Play my files', onSelect: () => app.play(app.library.files, 0, label: 'My files')),
       ],
     );
   }

@@ -4,9 +4,10 @@ import FlutterMacOS
 /// The device as an object on the desktop: no frame, see-through wherever Flutter draws nothing, with
 /// the system's own shadow around the shape that is left. lib/desktop/desktop_window.dart drives it.
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
-  /// The shorter side may shrink to 220 points, the longer to 390.
-  private static let short: CGFloat = 220
-  private static let long: CGFloat = 390
+  /// The shorter side may shrink to 260 points, the longer to 400. Any smaller, and an upright device
+  /// has no room for YouTube's picture.
+  private static let short: CGFloat = 260
+  private static let long: CGFloat = 400
 
   override func awakeFromNib() {
     let controller = FlutterViewController()
@@ -38,10 +39,12 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     super.awakeFromNib()
   }
 
+  /// Within a quarter of the screen: half its height and half its width.
   private func startSize() -> NSSize {
-    let size = NSSize(width: 420, height: 800)
-    let room = (NSScreen.main?.visibleFrame.height ?? size.height) * 0.985
-    let fit = min(1, room / size.height)
+    let size = NSSize(width: 512, height: 800)
+    let room = NSScreen.main?.visibleFrame.size ?? size
+    let quarter = min(room.height / 2 / size.height, room.width / 2 / size.width)
+    let fit = min(1, max(quarter, Self.long / size.height))
     return NSSize(width: size.width * fit, height: size.height * fit)
   }
 

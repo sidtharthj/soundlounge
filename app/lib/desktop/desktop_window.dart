@@ -47,7 +47,7 @@ Rect? placeOnScreens(String saved, List<Rect> screens) {
   final all = screens.reduce((a, b) => a.expandToInclude(b));
   if (r.width > all.width || r.height > all.height) {
     final fit = min(all.width / r.width, all.height / r.height);
-    final size = Size(max(r.width * fit, 220), max(r.height * fit, 390));
+    final size = Size(max(r.width * fit, 260), max(r.height * fit, 400));
     r = Offset(all.left + (all.width - size.width) / 2, all.top) & size;
   }
   // Enough has to show to get hold of it.
@@ -58,9 +58,22 @@ Rect? placeOnScreens(String saved, List<Rect> screens) {
   return reachable ? r : null;
 }
 
+/// [now] grown to at least [least] around its middle, as far as [screen] allows.
+Rect roomFor(Rect now, Size least, Rect screen) {
+  final w = min(max(now.width, least.width), max(now.width, screen.width));
+  final h = min(max(now.height, least.height), max(now.height, screen.height));
+  double start(double middle, double size, double from, double to) =>
+      max(from, min(middle - size / 2, to - size));
+  return Rect.fromLTWH(start(now.center.dx, w, screen.left, screen.right),
+      start(now.center.dy, h, screen.top, screen.bottom), w, h);
+}
+
 /// Whether closing the window should leave the music on. YouTube's player stops when it is hidden.
 bool keepsPlaying(PlayerSnapshot s) =>
-    (s.status == PlayerStatus.playing || s.status == PlayerStatus.loading) && s.current?.source != 'youtube';
+    (s.status == PlayerStatus.playing || s.status == PlayerStatus.loading) && !(s.current?.isYouTube ?? false);
+
+/// Version 2.1 started much larger and remembered that as 'windowPlace', which is left alone.
+const _placeKey = 'windowSpot';
 
 class DesktopWindow implements Housing {
   DesktopWindow(this._window) {
@@ -75,6 +88,9 @@ class DesktopWindow implements Housing {
   final List<void Function()> _refreshMenus = [];
   late final native.Menu _menu = _buildMenu(tray: false);
   Timer? _place, _hiding;
+
+  /// Where the window goes back to after [enlarge].
+  Rect? _before;
   bool _shown = false;
 
   void _show() {
@@ -91,14 +107,8 @@ class DesktopWindow implements Housing {
   Future<void> _attach(App app) async {
     _app = app;
     try {
-      final screens = [
-        for (final d in native.DisplayManager.instance.getAll())
-          Rect.fromLTWH(d.workArea.x, d.workArea.y, d.workArea.width, d.workArea.height),
-      ];
-      final place = placeOnScreens(app.library.setting('windowPlace', ''), screens);
-      if (place != null && !_shown) {
-        _window.bounds = native.Rectangle(x: place.left, y: place.top, width: place.width, height: place.height);
-      }
+      final place = placeOnScreens(app.library.setting(_placeKey, ''), _screens());
+      if (place != null && !_shown) _moveTo(place);
       _window.isAlwaysOnTop = app.library.setting('onTop', false);
       // The manager's own events come too late to keep a window from closing.
       _window.addListener(_onWindow);
@@ -115,6 +125,14 @@ class DesktopWindow implements Housing {
     await Future.any([_twoFrames(), Future<void>.delayed(const Duration(milliseconds: 500))]);
     if (!_shown) _show();
   }
+
+  static List<Rect> _screens() => [
+        for (final d in native.DisplayManager.instance.getAll())
+          Rect.fromLTWH(d.workArea.x, d.workArea.y, d.workArea.width, d.workArea.height),
+      ];
+
+  void _moveTo(Rect r) =>
+      _window.bounds = native.Rectangle(x: r.left, y: r.top, width: r.width, height: r.height);
 
   Future<void> _twoFrames() async {
     for (var i = 0; i < 2; i++) {
@@ -141,10 +159,10 @@ class DesktopWindow implements Housing {
 
   void _savePlace() {
     final app = _app;
-    if (app == null || !_window.isVisible || _window.isMinimized) return;
+    if (app == null || _before != null || !_window.isVisible || _window.isMinimized) return;
     final r = _window.bounds;
     final place = [r.x, r.y, r.width, r.height].map((v) => v.toStringAsFixed(1)).join(',');
-    app.library.setSetting('windowPlace', place).ignore();
+    app.library.setSetting(_placeKey, place).ignore();
   }
 
   /// Out of sight, but playing on. The first time it says so before it goes.
@@ -194,6 +212,26 @@ class DesktopWindow implements Housing {
 
   @override
   void close() => _window.close();
+
+  @override
+  void enlarge(Size least) {
+    if (_before != null) return;
+    final b = _window.bounds, now = Rect.fromLTWH(b.x, b.y, b.width, b.height), screens = _screens();
+    if (screens.isEmpty) return;
+    final screen = screens.firstWhere((s) => s.contains(now.center), orElse: () => screens.first);
+    final room = roomFor(now, least, screen);
+    if (room.size == now.size) return;
+    _before = now;
+    _moveTo(room);
+  }
+
+  @override
+  void shrinkBack() {
+    final before = _before;
+    if (before == null) return;
+    _before = null;
+    _moveTo(before);
+  }
 
   @override
   void menu() {

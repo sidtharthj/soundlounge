@@ -3,15 +3,13 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../core/contracts.dart';
 import '../device/device_nav.dart';
 import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
-import '../youtube/youtube_stage.dart';
 import 'app.dart';
 
-const appVersion = '2.1.0';
+const appVersion = '2.2.0';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -32,7 +30,6 @@ class SettingsScreen extends StatelessWidget {
         toggle('Click sound', 'click', false),
         if (app.system.hasHaptics) toggle('Vibration', 'haptics', true),
         toggle('Pixel covers', 'pixelArt', true),
-        WheelRow('YouTube', detail: app.youtubeOn ? 'On' : 'Off', chevron: true, onSelect: () => open('YouTube', const YouTubeSetting())),
         WheelRow('Backup', chevron: true, onSelect: () => open('Backup', const BackupScreen())),
         WheelRow('Controls', chevron: true, onSelect: () => open('Controls', const ControlsScreen())),
         WheelRow('About', chevron: true, onSelect: () => open('About', const AboutScreen())),
@@ -84,108 +81,6 @@ class _SkinScreenState extends State<SkinScreen> {
   }
 }
 
-class YouTubeSetting extends StatelessWidget {
-  const YouTubeSetting({super.key});
-
-  /// Kept per system, because a backup may travel to another one.
-  static String get _refusedKey => 'youtubeSignInRefused.${defaultTargetPlatform.name}';
-
-  Future<void> _switch(App app, bool on) => app.attempt(() async {
-        final s = app.player.state.value;
-        if (!on && s.current?.source == 'youtube' && const {PlayerStatus.playing, PlayerStatus.loading}.contains(s.status)) {
-          await app.player.toggle();
-        }
-        await app.library.setSetting('youtube', on);
-        // Do not leave search pointing at a source that is no longer offered.
-        if (!on && app.library.setting('source', 'audius') == 'youtube') {
-          await app.library.setSetting('source', 'audius');
-        }
-      });
-
-  void _signIn(App app, YouTubeStage stage) => app.nav.push<void>(
-      'Sign in to YouTube',
-      (_) => SignInScreen(
-          stage: stage,
-          onDone: (ok) {
-            app.nav.pop();
-            app.nav.say(switch (ok) {
-              true => 'You are signed in to YouTube.',
-              false => 'Google does not allow signing in here.',
-              null => 'The sign-in page could not be opened. Try again in a moment.',
-            });
-            if (ok == false) app.attempt(() => app.library.setSetting(_refusedKey, true));
-          }));
-
-  @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context), stage = app.youtube;
-    return ListenableBuilder(
-      listenable: app.library,
-      builder: (_, _) {
-        final on = app.youtubeOn, refused = app.library.setting(_refusedKey, false);
-        return WheelList(
-          header: MessagePanel(
-            title: on ? 'YouTube is on' : 'YouTube is off',
-            text: [
-              'Songs play in YouTube\'s own player, with its adverts. It pauses when its picture is hidden.',
-              if (stage != null && refused)
-                'Google does not allow signing in from inside this app, so songs play without your account.'
-              else if (stage != null)
-                'Sign in to use your own account, for example Premium without adverts.',
-            ].join(' '),
-          ),
-          rows: [
-            if (stage != null && on && !refused) WheelRow('Sign in to YouTube', chevron: true, onSelect: () => _signIn(app, stage)),
-            if (stage != null)
-              WheelRow('Sign out',
-                  sub: 'Forgets your YouTube account here',
-                  onSelect: () => app.attempt(stage.signOut, done: 'This app has forgotten your YouTube account.')),
-            WheelRow(on ? 'Switch off' : 'Switch on', onSelect: () => _switch(app, !on)),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// Google's page needs the whole screen, a finger or mouse, and a keyboard. MENU still goes back.
-class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.stage, required this.onDone});
-  final YouTubeStage stage;
-  final ValueChanged<bool?> onDone;
-  @override
-  State<SignInScreen> createState() => _SignInScreenState();
-}
-
-class _SignInScreenState extends State<SignInScreen> {
-  late final _page = widget.stage.signInPage(onDone: widget.onDone);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final app = AppScope.of(context);
-    void help([Object? _]) => app.nav.say('Use the page itself here. MENU goes back.');
-    PageScope.of(context).page.port
-      ..onTurn = help
-      ..onSelect = help;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = SkinScope.of(context);
-    return Column(children: [
-      Expanded(child: _page),
-      Container(
-        width: double.infinity,
-        color: skin.ink,
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 7),
-        child: Text('This is Google\'s page. SoundLounge does not see your password.',
-            style: readingText(skin.bg, size: 14), maxLines: 2),
-      ),
-    ]);
-  }
-}
-
 class BackupScreen extends StatelessWidget {
   const BackupScreen({super.key});
   @override
@@ -195,7 +90,7 @@ class BackupScreen extends StatelessWidget {
     return WheelList(
       header: const MessagePanel(
         title: 'Keep a copy',
-        text: 'A backup holds your likes, playlists, tapes, recent songs and settings. Music files and Spotify lists are not included.',
+        text: 'A backup holds your likes, playlists, tapes, recent songs and settings. Music files and your YouTube account are not included.',
       ),
       rows: [
         WheelRow('Save a backup', onSelect: () => app.attempt(() async {
@@ -206,8 +101,10 @@ class BackupScreen extends StatelessWidget {
         WheelRow('Load a backup', sub: 'Adds to what is here, removes nothing', onSelect: () => app.attempt(() async {
               final s = await app.system.pickText();
               if (s == null) return;
-              await app.library.importBackup(s);
-              app.nav.say('Backup loaded.');
+              final gone = await app.library.importBackup(s);
+              app.nav.say(gone == 0
+                  ? 'Backup loaded.'
+                  : 'Backup loaded, without ${count(gone, 'song')} from services this app no longer has.');
             })),
       ],
     );
@@ -250,11 +147,8 @@ class CreditsScreen extends StatelessWidget {
   const CreditsScreen({super.key});
   @override
   Widget build(BuildContext context) => const PlainPage([
-        ('Songs', 'Every song belongs to its artist. Hold the centre button on a song and choose credit to see its page and licence.'),
-        ('Audius', 'Music and covers come from the open Audius network, audius.co.'),
-        ('Internet Archive', 'Recordings come from the Internet Archive, archive.org, a non-profit library.'),
+        ('Songs', 'Every song belongs to its artist. Hold the centre button on a song and choose credit to see its page.'),
         ('YouTube', 'Songs play in YouTube\'s own player, under YouTube\'s terms of service. SoundLounge is not made or approved by YouTube.'),
-        ('Spotify', 'Your Spotify songs, names and covers come from Spotify and play in Spotify itself. SoundLounge is not made or approved by Spotify.'),
         ('Typefaces', 'Pixelify Sans by Stefie Justprince and Atkinson Hyperlegible by the Braille Institute, both under the SIL Open Font License.'),
       ]);
 }

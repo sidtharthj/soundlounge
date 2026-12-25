@@ -9,10 +9,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 
 import '../core/contracts.dart';
 import '../core/models.dart';
-import '../data/local_library.dart';
 import 'engine.dart';
-import 'just_audio_engine.dart';
-import 'media_session.dart';
 
 /// Told when the engine finds the length of one of the user's own files.
 typedef DurationFound = void Function(Track track, Duration duration);
@@ -27,14 +24,12 @@ class _Entry {
 /// anything that finishes with an old ticket is thrown away, so the last request always wins.
 class DevicePlayer implements Player {
   DevicePlayer({
-    required SourceRegistry sources,
     required Library library,
     required AudioEngine engine,
     SoundFocus focus = const NoFocus(),
     DurationFound? onDuration,
     Random? random,
-  })  : _sources = sources,
-        _library = library,
+  })  : _library = library,
         _engine = engine,
         _focus = focus,
         _onDuration = onDuration,
@@ -53,24 +48,6 @@ class DevicePlayer implements Player {
     _emit();
   }
 
-  /// Sets up the real engine, sound focus and, on Android and macOS, the system media controls.
-  static Future<DevicePlayer> create({
-    required SourceRegistry sources,
-    required Library library,
-  }) async {
-    final player = DevicePlayer(
-      sources: sources,
-      library: library,
-      engine: JustAudioEngine(),
-      focus: await openSoundFocus(),
-      onDuration: library is LocalLibrary
-          ? (t, d) => unawaited(_quietly(library.updateFileDuration(t.id, d)))
-          : null,
-    );
-    await attachMediaSession(player);
-    return player;
-  }
-
   static const queueKey = 'playerQueue';
   static const spotKey = 'playerSpot';
   static const _tickSeen = Duration(milliseconds: 250);
@@ -83,16 +60,9 @@ class DevicePlayer implements Player {
   static const _saveEvery = Duration(seconds: 10);
   static const _maxSaved = 500;
 
-  /// Ordinary mp3 files over HTTP with range support: the engine fetches these itself.
-  static const _directSources = {'audius', 'archive'};
-
-  /// Played by another player inside or beside the app. See [RemoteSource].
-  static const remoteSources = {'youtube', 'spotify'};
-
   static const _stalled =
-      AppFailure(FailureKind.offline, 'The song stopped loading. Check your connection and try again.');
+      AppFailure(FailureKind.unknown, 'The song stopped by itself. Try again in a moment.');
 
-  final SourceRegistry _sources;
   final Library _library;
   final AudioEngine _engine;
   final SoundFocus _focus;
@@ -135,8 +105,6 @@ class DevicePlayer implements Player {
   Duration? _engineDuration;
 
   // Per track.
-  bool _reopened = false;
-  bool _avoidLocal = false;
   bool _counted = false;
   Duration _listened = Duration.zero;
   Duration _lastPosition = Duration.zero;
@@ -230,10 +198,6 @@ class DevicePlayer implements Player {
   }
 
   void _insert(Track t, int at, int originalAt) {
-    if (_queue.isNotEmpty && !mayShareList(_queue.first.track, t)) {
-      throw const AppFailure(
-          FailureKind.unavailable, 'Spotify songs can only be queued with other Spotify songs.');
-    }
     final entry = _Entry(t);
     _queue.insert(at, entry);
     _original.insert(originalAt, entry);
@@ -337,7 +301,7 @@ class DevicePlayer implements Player {
   }
 
   void _resetTrack(Duration at) {
-    _reopened = _avoidLocal = _counted = false;
+    _counted = false;
     _listened = Duration.zero;
     _engineDuration = null;
     _duration.value = _current?.track.duration ?? Duration.zero;
@@ -369,10 +333,7 @@ class DevicePlayer implements Player {
     // The old track must not be heard while the new one is on its way.
     unawaited(_quietly(_engine.pause()));
     try {
-      final source = reuse ?? await _find(entry.track).timeout(_openLimit);
-      if (ticket != _ticket) return;
-      if (source is ByteSource) source.failure = null;
-      _source = source;
+      final source = _source = reuse ?? _find(entry.track);
       final length = await _engine.load(source, at: at).timeout(_openLimit);
       if (ticket != _ticket) return;
       _pending = false;
@@ -388,8 +349,6 @@ class DevicePlayer implements Player {
     } catch (e) {
       if (ticket != _ticket) return;
       final failure = _asFailure(e);
-      final savedCopy = _source is FileSource && entry.track.source != 'file';
-      if ((reuse != null || savedCopy) && _mayReopen(failure)) return _reopen();
       if (_skipFor(failure) case final next?) return _start(next, maySkip: true);
       _fail(failure);
     }
@@ -404,27 +363,15 @@ class DevicePlayer implements Player {
     return next;
   }
 
-  /// The current song is played by another player. True as soon as it is chosen, before it loads.
-  bool get _remote => remoteSources.contains(_current?.track.source);
+  /// YouTube's own player plays the current song. True as soon as it is chosen, before it loads.
+  bool get _remote => _current?.track.isYouTube ?? false;
 
-  Future<EngineSource> _find(Track t) async {
-    // It may be switched off while its songs are still in the queue.
-    if (t.source == 'youtube' && !_library.setting<bool>('youtube', true)) {
-      throw const AppFailure(
-          FailureKind.unavailable, 'YouTube is switched off. Turn it on in settings to play this.');
-    }
-    if (remoteSources.contains(t.source)) return RemoteSource(t);
-    final local = _avoidLocal ? null : _library.localPath(t.id);
-    if (local != null) return FileSource(local);
-    if (t.source == 'file') {
-      // Only files listed in the library are opened, never a path that came with a backup.
-      throw const AppFailure(FailureKind.unavailable, 'This file has been moved or deleted.');
-    }
-    final source = _sources.of(t.id);
-    final ref = await source.resolveAudio(t.id);
-    return _directSources.contains(source.key)
-        ? UrlSource(ref)
-        : ByteSource(ref, (start, end) => source.readAudio(ref, start: start, end: end));
+  /// Only files listed in the library are opened, never a path that came with a backup.
+  EngineSource _find(Track t) {
+    if (t.isYouTube) return RemoteSource(t);
+    final path = _library.localPath(t.id);
+    if (path != null) return FileSource(path);
+    throw const AppFailure(FailureKind.unavailable, 'This file has been moved or deleted.');
   }
 
   Future<void> _playLoaded() async {
@@ -468,20 +415,6 @@ class DevicePlayer implements Player {
     _emit();
   }
 
-  /// One fresh attempt per track, and never when the service has said no.
-  bool _mayReopen(AppFailure f) =>
-      !_reopened &&
-      _current!.track.source != 'file' &&
-      !_remote &&
-      !f.kind.isRefusal;
-
-  Future<void> _reopen() {
-    _reopened = true;
-    if (_source is FileSource) _avoidLocal = true;
-    _source = null; // its stored error must not explain the next one
-    return _open();
-  }
-
   void _onEngineError(Object e) {
     if (!_loaded || _disposed) return;
     final failure = _asFailure(e);
@@ -489,9 +422,7 @@ class DevicePlayer implements Player {
       // Nobody is listening: open it again when play is pressed.
       _loaded = false;
       _source = null;
-    } else if (_mayReopen(failure)) {
-      unawaited(_reopen());
-    } else if (_current?.track.source == 'youtube' ? _skipFor(failure) : null case final next?) {
+    } else if (_remote ? _skipFor(failure) : null case final next?) {
       unawaited(_start(next, maySkip: true));
     } else {
       _fail(failure);
@@ -499,18 +430,16 @@ class DevicePlayer implements Player {
   }
 
   AppFailure _asFailure(Object e) {
-    final source = _source;
-    final cause = source is ByteSource && source.failure != null ? source.failure! : e;
-    if (cause is AppFailure) return cause;
-    if (cause is TimeoutException) {
+    if (e is AppFailure) return e;
+    if (e is TimeoutException) {
       return AppFailure(
-          FailureKind.offline, 'The song is taking too long to load. Check your connection and try again.', cause);
+          FailureKind.offline, 'The song is taking too long to load. Check your connection and try again.', e);
     }
-    if (_current?.track.source == 'file') {
+    if (_current?.track.isFile ?? false) {
       return AppFailure(
-          FailureKind.unknown, 'This file could not be played. It may be damaged or in an unsupported format.', cause);
+          FailureKind.unknown, 'This file could not be played. It may be damaged or in an unsupported format.', e);
     }
-    return AppFailure(FailureKind.unknown, 'This song could not be played. Try again in a moment.', cause);
+    return AppFailure(FailureKind.unknown, 'This song could not be played. Try again in a moment.', e);
   }
 
   @override
@@ -541,7 +470,6 @@ class DevicePlayer implements Player {
   Future<void> retry() async {
     if (_failure == null || _current == null) return;
     _want = true;
-    _reopened = _avoidLocal = false;
     _source = null;
     await _open();
   }
@@ -591,7 +519,7 @@ class DevicePlayer implements Player {
     if (!_loaded || _disposed || entry == null || d <= Duration.zero || d == _engineDuration) return;
     _engineDuration = _duration.value = d;
     final t = entry.track;
-    if (t.source == 'file' && t.duration == Duration.zero) {
+    if (t.isFile && t.duration == Duration.zero) {
       entry.track = Track.fromJson({...t.toJson(), 'ms': d.inMilliseconds});
       _onDuration?.call(t, d);
       _saveQueueSoon();
@@ -632,19 +560,12 @@ class DevicePlayer implements Player {
   void _countRecent() {
     if (_counted) return;
     _counted = true;
-    // Spotify keeps its own history, and its data may not be stored here for good.
-    if (_current!.track.source == 'spotify') return;
     unawaited(_quietly(_library.addRecent(_current!.track)));
   }
 
   void _onCompleted() {
     final end = _engineDuration;
     final at = _furthest;
-    // A dropped connection can look like the end of the song.
-    if (_want && !_reopened && !_remote && _source is! FileSource && end != null && end - at > const Duration(seconds: 10)) {
-      _setPosition(at);
-      return _onEngineError(_stalled);
-    }
     final length = end ?? at;
     if (_want && length < _recentAfter) _countRecent();
 
@@ -748,22 +669,19 @@ class DevicePlayer implements Player {
     _queueSave ??= Timer(const Duration(milliseconds: 500), _saveQueue);
   }
 
-  /// Spotify's data may not be kept here for good, so its queue is not remembered.
-  bool get _forgetful => _current?.track.source == 'spotify';
-
   void _saveQueue() {
     _queueSave?.cancel();
     _queueSave = null;
     // Very long queues are saved as a window around the current track.
     final from = max(0, min(_index - 50, _queue.length - _maxSaved));
-    final kept = _forgetful ? <_Entry>[] : _queue.skip(from).take(_maxSaved).toList();
+    final kept = _queue.skip(from).take(_maxSaved).toList();
     final places = {for (final (i, e) in kept.indexed) e: i};
     final json = jsonEncode({
       'tracks': [for (final e in kept) e.track.toJson()],
       if (_shuffle) 'order': [for (final e in _original) ?places[e]],
       'loop': _loop.name,
       'shuffle': _shuffle,
-      if (!_forgetful) 'label': ?_label,
+      'label': ?_label,
       'index': _index - from,
     });
     unawaited(_quietly(_library.setSetting(queueKey, json)));
@@ -779,8 +697,8 @@ class DevicePlayer implements Player {
     _sinceSave = Duration.zero;
     final json = jsonEncode({
       'index': _index - _savedFrom,
-      'id': _forgetful ? null : _current?.track.id,
-      'ms': _ended || _forgetful ? 0 : _position.value.inMilliseconds,
+      'id': _current?.track.id,
+      'ms': _ended ? 0 : _position.value.inMilliseconds,
     });
     unawaited(_quietly(_library.setSetting(spotKey, json)));
   }
@@ -790,18 +708,16 @@ class DevicePlayer implements Player {
       final saved = _library.setting<String>(queueKey, '');
       if (saved.isEmpty) return;
       final j = jsonDecode(saved) as Map<String, Object?>;
-      final queue = [
-        for (final t in j['tracks']! as List) _Entry(Track.fromJson((t as Map).cast<String, Object?>())),
-      ];
-      // Never saved by this app, but a loaded backup brings its queue along.
-      if (queue.any((e) => e.track.source == 'spotify')) return;
+      final tracks = [for (final t in j['tracks']! as List) Track.fromJson((t as Map).cast<String, Object?>())];
+      // Earlier versions had more services. Without their songs the saved places no longer count.
+      final queue = [for (final t in tracks) if (t.isKnown) _Entry(t)], whole = queue.length == tracks.length;
       final loop = LoopMode.values.byName(j['loop']! as String);
       final shuffle = j['shuffle']! as bool;
-      final order = shuffle ? (j['order']! as List).cast<int>() : [for (var i = 0; i < queue.length; i++) i];
+      final order = shuffle && whole ? (j['order']! as List).cast<int>() : [for (var i = 0; i < queue.length; i++) i];
       if (order.toSet().length != queue.length) return;
       final original = [for (final i in order) queue[i]];
       final label = j['label'] as String?;
-      var index = (j['index']! as num).toInt();
+      var index = whole ? (j['index']! as num).toInt() : 0;
       if (queue.isNotEmpty && (index < 0 || index >= queue.length)) index = 0;
 
       var at = Duration.zero;

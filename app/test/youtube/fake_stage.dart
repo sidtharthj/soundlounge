@@ -21,6 +21,30 @@ class FakeStage implements YouTubeStage {
     return const Text('Google');
   }
 
+  FakeSignInWindow? window;
+  @override
+  SignInWindow? signInWindow() => window;
+
   @override
   Future<void> signOut() async => signedOut++;
+}
+
+class FakeSignInWindow implements SignInWindow {
+  final calls = <String>[];
+  bool? signedIn = false;
+  bool broken = false;
+  @override
+  Future<void> show() async {
+    calls.add('show');
+    if (broken) throw StateError('no window');
+  }
+
+  @override
+  Future<bool?> check() async {
+    calls.add('check');
+    return signedIn;
+  }
+
+  @override
+  void close() => calls.add('close');
 }

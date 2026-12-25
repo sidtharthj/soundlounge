@@ -30,7 +30,7 @@ class DotScreen extends StatelessWidget {
     final stage = context.getInheritedWidgetOfExactType<AppScope>()?.app.youtube;
     return ListenableBuilder(
       listenable: Listenable.merge([nav, stage?.active, player.state]),
-      builder: (context, _) => _screen(context, stage, (stage?.active.value ?? false) && player.state.value.current?.source == 'youtube'),
+      builder: (context, _) => _screen(context, stage, stageShowing(stage, player)),
     );
   }
 
@@ -45,7 +45,8 @@ class DotScreen extends StatelessWidget {
           final s = math.min(box.maxWidth / 400, box.maxHeight / 400).clamp(1.0, 1.7);
           final dpr = MediaQuery.devicePixelRatioOf(context);
           final text = MediaQuery.textScalerOf(context);
-          final spot = showing
+          // Google's page needs all the room there is.
+          final spot = showing && nav.top.name != 'signin'
               ? stageSpot(
                   box.biggest,
                   scale: s,
@@ -55,8 +56,6 @@ class DotScreen extends StatelessWidget {
                   shrink: dpr / View.of(context).devicePixelRatio,
                 )
               : null;
-          // Spotify asks for its covers to be shown as they are.
-          final cover = nav.top.name == 'now' && player.state.value.current?.source == 'spotify';
           final dock = spot != null && spot.docked ? spot.frame.height / s : 0.0;
           return Stack(fit: StackFit.expand, children: [
             FittedBox(
@@ -67,14 +66,16 @@ class DotScreen extends StatelessWidget {
                 child: DotScale(
                   scale: dpr * s,
                   child: Column(children: [
-                    StatusStrip(nav: nav, player: player),
+                    StatusStrip(
+                        nav: nav, player: player, song: spot?.room == StageRoom.bare ? player.state.value.current?.title : null),
                     Expanded(
                       child: StageScope(
                         spot: spot,
                         height: spot == null || spot.docked ? 0 : spot.frame.height / s,
                         child: Stack(fit: StackFit.expand, children: [
                           DevicePages(nav: nav),
-                          Align(alignment: Alignment.bottomCenter, child: _Notice(nav: nav, lines: _noticeLines(spot))),
+                          if (spot?.room != StageRoom.bare)
+                            Align(alignment: Alignment.bottomCenter, child: _Notice(nav: nav, lines: _noticeLines(spot))),
                         ]),
                       ),
                     ),
@@ -83,7 +84,7 @@ class DotScreen extends StatelessWidget {
                 ),
               ),
             ),
-            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _GlassPainter(skin, dpr, dots: !cover)))),
+            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _GlassPainter(skin, dpr)))),
             // Outside the enlarged content and above the glass, so that nothing is ever drawn over it.
             if (stage != null && showing)
               Positioned.fromRect(
@@ -99,27 +100,26 @@ class DotScreen extends StatelessWidget {
 
   /// On Now playing a notice has to fit below the picture.
   static int _noticeLines(StageSpot? spot) => switch (spot?.room) {
-        StageRoom.title || StageRoom.line => 1,
+        StageRoom.title => 1,
         StageRoom.tight => 2,
         _ => 3,
       };
 }
 
 class _GlassPainter extends CustomPainter {
-  _GlassPainter(this.skin, this.dpr, {required this.dots});
+  _GlassPainter(this.skin, this.dpr);
   final Skin skin;
   final double dpr;
-  final bool dots;
   @override
   void paint(Canvas canvas, Size size) {
     final px = 1 / dpr, pitch = (3 * dpr).round() / dpr;
     final grid = Paint()
       ..isAntiAlias = false
       ..color = skin.ink.withValues(alpha: 0.035);
-    for (var x = 0.0; dots && x < size.width; x += pitch) {
+    for (var x = 0.0; x < size.width; x += pitch) {
       canvas.drawRect(Rect.fromLTWH(x, 0, px, size.height), grid);
     }
-    for (var y = 0.0; dots && y < size.height; y += pitch) {
+    for (var y = 0.0; y < size.height; y += pitch) {
       canvas.drawRect(Rect.fromLTWH(0, y, size.width, px), grid);
     }
     void shade(Rect r, Alignment from, Alignment to, double alpha) => canvas.drawRect(
@@ -134,13 +134,16 @@ class _GlassPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlassPainter o) => o.skin != skin || o.dpr != dpr || o.dots != dots;
+  bool shouldRepaint(_GlassPainter o) => o.skin != skin || o.dpr != dpr;
 }
 
 class StatusStrip extends StatelessWidget {
-  const StatusStrip({super.key, required this.nav, required this.player});
+  const StatusStrip({super.key, required this.nav, required this.player, this.song});
   final DeviceNav nav;
   final Player player;
+
+  /// Shown in place of the page's title, as are notices, when the picture leaves no other room for them.
+  final String? song;
 
   /// Fixed, so that whatever lies over the screen knows where the page begins.
   static double heightFor(TextScaler text) => math.max(34, (text.scale(18) * 1.15).ceilToDouble() + 13);
@@ -156,11 +159,18 @@ class StatusStrip extends StatelessWidget {
       child: Row(children: [
         Expanded(
           child: ListenableBuilder(
-            listenable: nav,
-            builder: (_, _) => ValueListenableBuilder(
-              valueListenable: nav.top.title,
-              builder: (_, title, _) => Semantics(header: true, child: Marquee(title, style: style, run: false)),
-            ),
+            listenable: Listenable.merge([nav, nav.notice]),
+            builder: (_, _) {
+              if (song case final song?) {
+                final notice = nav.notice.value;
+                return Semantics(
+                    header: notice == null, liveRegion: notice != null, child: Marquee(notice ?? song, style: style));
+              }
+              return ValueListenableBuilder(
+                valueListenable: nav.top.title,
+                builder: (_, title, _) => Semantics(header: true, child: Marquee(title, style: style, run: false)),
+              );
+            },
           ),
         ),
         const SizedBox(width: 10),

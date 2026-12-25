@@ -15,34 +15,8 @@ class FileSource extends EngineSource {
   final String path;
 }
 
-/// A plain link the engine can fetch and seek in by itself.
-class UrlSource extends EngineSource {
-  const UrlSource(this.ref);
-  final AudioStreamRef ref;
-}
-
-/// Bytes read through the music source, for links the engine should not fetch directly.
-class ByteSource extends EngineSource {
-  ByteSource(this.ref, this._read);
-  final AudioStreamRef ref;
-  final Stream<List<int>> Function(int start, int? end) _read;
-
-  /// The last read error. Engines replace it with their own vague one, so it is kept here.
-  Object? failure;
-
-  /// Engines ask again by themselves after an error. Once the service has said no, it is not asked
-  /// again.
-  Stream<List<int>> read(int start, int? end) {
-    if (failure case final AppFailure f when f.kind.isRefusal) return Stream.error(f);
-    return _read(start, end).handleError((Object e, StackTrace s) {
-      failure = e;
-      Error.throwWithStackTrace(e, s);
-    });
-  }
-}
-
-/// A song another player plays by itself: YouTube's own player or Spotify. Those report their own
-/// trouble through [AudioEngine.errors], and handle sound focus themselves.
+/// A song YouTube's own player plays by itself. It reports its own trouble through
+/// [AudioEngine.errors], and handles sound focus itself.
 ///
 /// That player has its own buttons. Once such a song is loaded, its engine sends
 /// - [EnginePhase.idle] when it was paused over there, or something else was started there. A song

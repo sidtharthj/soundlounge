@@ -32,10 +32,8 @@ class QueueScreen extends StatelessWidget {
             rows: [WheelRow('Search for music', chevron: true, onSelect: app.openSearch)],
           );
         }
-        // Spotify's songs may not be kept in our own lists.
-        final keep = s.queue.first.source != 'spotify';
         return WheelList(
-          initial: s.index + (keep ? 1 : 0),
+          initial: s.index + 1,
           header: s.sourceLabel == null
               ? null
               : Padding(
@@ -43,7 +41,7 @@ class QueueScreen extends StatelessWidget {
                   child: Text('From ${s.sourceLabel}', style: readingText(skin.soft), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
           rows: [
-            if (keep) WheelRow('Save as playlist', glyph: Glyph.plus, chevron: true, onSelect: () => _save(app, s)),
+            WheelRow('Save as playlist', glyph: Glyph.plus, chevron: true, onSelect: () => _save(app, s)),
             for (var i = 0; i < s.queue.length; i++)
               () {
                 final row = trackRow(app, s.queue[i], onSelect: () => app.attempt(() => app.player.jumpTo(i)), extra: [

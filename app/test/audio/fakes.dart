@@ -6,7 +6,7 @@ import 'package:soundlounge/core/contracts.dart';
 import 'package:soundlounge/core/models.dart';
 
 Track track(String id, {int seconds = 60, String? link}) => Track(
-      id: id.contains(':') ? id : 'audius:$id',
+      id: id.contains(':') ? id : 'file:$id',
       title: id,
       artist: 'Artist',
       duration: Duration(seconds: seconds),
@@ -39,8 +39,6 @@ class FakeEngine implements AudioEngine {
 
   static String? describe(EngineSource? s) => switch (s) {
         FileSource(:final path) => path,
-        UrlSource(:final ref) => ref.url.pathSegments.last,
-        ByteSource(:final ref) => ref.url.pathSegments.last,
         RemoteSource(:final track) => track.id,
         null => null,
       };
@@ -129,64 +127,15 @@ class FakeFocus implements SoundFocus {
   Future<void> dispose() async => calls.add('dispose');
 }
 
-class FakeSource implements MusicSource {
-  FakeSource(this.key);
-  @override
-  final String key;
-  final resolved = <String>[];
-  final reads = <(int, int?)>[];
-
-  /// Per native id: an [AppFailure] to throw, or a completer to wait for.
-  final answers = <String, Object>{};
-  Object? readError;
-
-  @override
-  Future<AudioStreamRef> resolveAudio(String trackId) async {
-    resolved.add(trackId);
-    final id = trackId.substring(trackId.indexOf(':') + 1);
-    final answer = answers[id];
-    if (answer is Completer<void>) await answer.future;
-    if (answer is AppFailure) throw answer;
-    return AudioStreamRef(
-      url: Uri.parse('https://example.org/$id'),
-      mimeType: 'audio/mpeg',
-      contentLength: 1000,
-      bitrate: 128000,
-    );
-  }
-
-  @override
-  Stream<List<int>> readAudio(AudioStreamRef ref, {int start = 0, int? end}) {
-    reads.add((start, end));
-    return readError != null ? Stream.error(readError!) : Stream.value([1, 2, 3]);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
-
-class FakeRegistry implements SourceRegistry {
-  final sources = {for (final k in ['audius', 'archive', 'other', 'youtube']) k: FakeSource(k)};
-  FakeSource get audius => sources['audius']!;
-
-  /// Read through the app instead of being fetched by the engine.
-  FakeSource get other => sources['other']!;
-  @override
-  List<MusicSource> get all => sources.values.toList();
-  @override
-  MusicSource of(String trackId) => sources[trackId.split(':').first]!;
-  @override
-  MusicSource? forLink(String link) => null;
-}
-
 class FakeLibrary extends ChangeNotifier implements Library {
   FakeLibrary([Map<String, Object>? settings]) : settings = settings ?? {};
   final Map<String, Object> settings;
-  final local = <String, String>{};
+  /// Files that are gone. Every other one is found, under its own id.
+  final gone = <String>{};
   final recents = <String>[];
 
   @override
-  String? localPath(String trackId) => local[trackId];
+  String? localPath(String trackId) => gone.contains(trackId) ? null : trackId.substring(trackId.indexOf(':') + 1);
   @override
   Future<void> addRecent(Track t) async => recents.add(t.title);
   @override

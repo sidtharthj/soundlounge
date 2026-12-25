@@ -83,9 +83,7 @@ class PlaylistScreen extends StatelessWidget {
   final String id;
 
   Future<void> _playAll(App app, Playlist l, {required bool shuffle}) async {
-    // YouTube may be switched off; starting with one of its songs would play nothing at all.
-    final may = [for (final (i, t) in l.tracks.indexed) if (app.allowed(t)) i];
-    final start = may.isEmpty ? 0 : may[shuffle ? Random().nextInt(may.length) : 0];
+    final start = shuffle ? Random().nextInt(l.tracks.length) : 0;
     if (await app.attempt(() => app.player.setShuffle(shuffle))) app.play(l.tracks, start, label: l.title);
   }
 
@@ -134,7 +132,7 @@ class PlaylistScreen extends StatelessWidget {
               header: MessagePanel(
                   glyph: Glyph.warn,
                   title: 'Delete ${l.title}?',
-                  text: 'The playlist cannot be brought back. Your songs and downloads stay.'),
+                  text: 'The playlist cannot be brought back. The songs themselves stay.'),
               rows: [
                 WheelRow('Keep the playlist', onSelect: () => app.nav.pop(false)),
                 WheelRow('Delete the playlist', onSelect: () => app.nav.pop(true)),

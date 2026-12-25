@@ -2,7 +2,6 @@ library;
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -27,8 +26,6 @@ class JustAudioEngine implements AudioEngine {
       // DevicePlayer decides about interruptions so that it knows what the user wanted.
       handleInterruptions: false,
       handleAudioSessionActivation: false,
-      // Android, macOS and media_kit can all send headers themselves.
-      useProxyForRequestHeaders: false,
     );
   }
 
@@ -74,8 +71,6 @@ class JustAudioEngine implements AudioEngine {
       final loading = _player.setAudioSource(
         switch (source) {
           FileSource(:final path) => AudioSource.file(path),
-          UrlSource(:final ref) => AudioSource.uri(ref.url, headers: ref.headers.isEmpty ? null : ref.headers),
-          ByteSource() => _ByteAudioSource(source),
           RemoteSource() => throw const AppFailure(FailureKind.unavailable, 'This song cannot be played on this device.'),
         },
         initialPosition: seekAfter ? null : at,
@@ -110,42 +105,6 @@ class JustAudioEngine implements AudioEngine {
 
   @override
   Future<void> dispose() => _player.dispose();
-}
-
-/// Serves a [ByteSource] through just_audio's loopback server.
-// ignore: experimental_member_use
-class _ByteAudioSource extends StreamAudioSource {
-  _ByteAudioSource(this._source);
-  final ByteSource _source;
-
-  @override
-  // ignore: experimental_member_use
-  Future<StreamAudioResponse> request([int? start, int? end]) async {
-    final ref = _source.ref;
-    final total = ref.contentLength;
-    if (total <= 0) {
-      // ignore: experimental_member_use
-      return StreamAudioResponse(
-        rangeRequestsSupported: false,
-        sourceLength: null,
-        contentLength: null,
-        offset: null,
-        contentType: ref.mimeType,
-        stream: _source.read(0, null),
-      );
-    }
-    final from = start ?? 0;
-    final to = min(end ?? total, total);
-    RangeError.checkValidRange(from, to, total);
-    // ignore: experimental_member_use
-    return StreamAudioResponse(
-      sourceLength: total,
-      contentLength: to - from,
-      offset: from,
-      contentType: ref.mimeType,
-      stream: _source.read(from, to),
-    );
-  }
 }
 
 /// Sound focus from audio_session on Android and macOS; nothing on Windows.

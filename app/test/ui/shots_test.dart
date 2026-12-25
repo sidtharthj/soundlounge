@@ -7,8 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soundlounge/core/contracts.dart';
 import 'package:soundlounge/core/models.dart';
+import 'package:soundlounge/screens/account.dart';
 import 'package:soundlounge/screens/device_app.dart';
-import 'package:soundlounge/screens/downloads.dart';
 import 'package:soundlounge/screens/files.dart';
 import 'package:soundlounge/screens/mixtapes.dart';
 import 'package:soundlounge/screens/now_playing.dart';
@@ -24,10 +24,6 @@ final youTubeSongs = [
   song(21, 'Paper lanterns (Official Video)', 'Marlo Finch', 251, source: 'youtube'),
   song(22, 'Harbour lights and other things we never got round to saying', 'The Quiet Ferry Orchestra', 200, source: 'youtube'),
   song(23, 'Low tide', 'Sable Coast', 330, source: 'youtube'),
-];
-final spotifySongs = [
-  song(31, 'Harbour lights', 'The Quiet Ferry Orchestra', 341, source: 'spotify', art: 'cover:dawn.jpg'),
-  song(32, 'Low tide', 'Sable Coast', 412, source: 'spotify', art: 'cover:night.jpg'),
 ];
 
 typedef Go = Future<void> Function(WidgetTester t, Rig r);
@@ -67,12 +63,7 @@ final Map<String, Go> screens = {
     r.app.openNowPlaying();
     r.player.put(
         status: PlayerStatus.failed,
-        failure: const AppFailure(FailureKind.offline, 'Audius could not be reached, so check your internet connection.'));
-  },
-  'now_spotify': (t, r) async {
-    r.player.put(queue: spotifySongs, index: 0, status: PlayerStatus.playing, label: 'Discover');
-    r.player.position.value = const Duration(seconds: 83);
-    r.app.openNowPlaying();
+        failure: const AppFailure(FailureKind.offline, 'YouTube could not be reached, so check your internet connection.'));
   },
   'now_youtube_error': (t, r) async {
     r.player.put(
@@ -100,8 +91,8 @@ final Map<String, Go> screens = {
     await t.testTextInput.receiveAction(TextInputAction.search);
   },
   'search_offline': (t, r) async {
-    r.sources.audius.failure =
-        const AppFailure(FailureKind.offline, 'Audius could not be reached, so check your internet connection.');
+    r.music.failure =
+        const AppFailure(FailureKind.offline, 'YouTube could not be reached, so check your internet connection.');
     r.app.openSearch();
     await settle(t);
     await t.enterText(find.byType(EditableText), 'harbour');
@@ -116,10 +107,9 @@ final Map<String, Go> screens = {
     openTape(r.app, 'a');
   },
   'tape_new': (t, r) async => unawaited(newTape(r.app)),
-  'downloads': open('Downloads', const DownloadsScreen()),
   'files': open('My files', const FilesScreen()),
   'settings': open('Settings', const SettingsScreen()),
-  'youtube': open('YouTube', const YouTubeSetting()),
+  'account': open('YouTube account', const AccountScreen()),
 };
 
 String sideTitle(Mixtape m) => '${m.title}, side A';
@@ -193,7 +183,6 @@ void main() {
   for (final (name, page) in [
     ('empty_now', const NowPlayingScreen()),
     ('empty_mixtapes', const MixtapesScreen()),
-    ('empty_downloads', const DownloadsScreen()),
     ('empty_files', const FilesScreen()),
   ]) {
     testWidgets('picture of $name', (t) async {

@@ -5,14 +5,13 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 
-import '../core/contracts.dart';
 import '../core/models.dart';
 import '../device/pixel.dart';
 import '../device/pixel_field.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
+import '../source/source_http.dart';
 import 'app.dart';
-import 'settings.dart';
 import 'tracks.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -41,11 +40,6 @@ class _SearchScreenState extends State<SearchScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus.requestFocus() : null);
   }
 
-  MusicSource _source(App app) {
-    final all = app.searchable, key = app.library.setting('source', 'audius');
-    return all.firstWhere((s) => s.key == key, orElse: () => all.first);
-  }
-
   Future<void> _search([String? _]) async {
     final app = AppScope.of(context), q = _text.text.trim();
     if (q.isEmpty) {
@@ -53,7 +47,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (_looksLikeLink(q)) return _openLink(q);
-    final run = ++_run, source = _source(app);
+    final run = ++_run;
     _focus.unfocus();
     setState(() {
       _asked = q;
@@ -61,7 +55,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _error = null;
     });
     try {
-      final found = await source.search(q);
+      final found = await app.music.search(q);
       if (!mounted || run != _run) return;
       setState(() => _found = found);
       if (found.isNotEmpty) _remember(app, q);
@@ -70,7 +64,7 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() => _error = e);
     }
     // First result, or the first way forward.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _list.currentState?.select(_error == null && (_found?.isNotEmpty ?? false) ? 1 : 0));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.currentState?.select(0));
   }
 
   List<String> _recent(App app) {
@@ -96,20 +90,13 @@ class _SearchScreenState extends State<SearchScreen> {
   static bool _looksLikeLink(String s) => RegExp(r'^(https?://|www\.)\S+$', caseSensitive: false).hasMatch(s);
 
   void _openLink(String link) {
-    final app = AppScope.of(context), source = app.sources.forLink(link);
-    if (source == null && Uri.tryParse(link)?.host == 'open.spotify.com') {
-      return app.nav.say('That is a Spotify link. Look for it in the Spotify section.');
-    }
-    if (source == null) return app.nav.say('That link is not from Audius, the Internet Archive or YouTube.');
-    if (source.key == 'youtube' && !app.youtubeOn) {
-      app.nav.push<void>('YouTube', (_) => const YouTubeSetting());
-      return app.nav.say('That is a YouTube link. YouTube is switched off.');
-    }
+    final app = AppScope.of(context), uri = parseLink(link);
+    if (uri == null || !app.music.ownsLink(uri)) return app.nav.say('That is not a YouTube link.');
     app.nav.push<void>(
         'From link',
         (_) => LoadedTracks(
-              load: () => source.openLink(link),
-              waiting: 'Opening the link on ${source.name}.',
+              load: () => app.music.openLink(link),
+              waiting: 'Opening the link on YouTube.',
               empty: 'There are no songs behind that link.',
               target: widget.target,
             ));
@@ -120,18 +107,6 @@ class _SearchScreenState extends State<SearchScreen> {
     if (!mounted) return;
     if (!_looksLikeLink(s)) return app.nav.say('There is no link to paste. Copy one first.');
     _openLink(s);
-  }
-
-  Future<void> _pickSource() async {
-    final app = AppScope.of(context);
-    final key = await app.nav.push<String>('Search in', (_) => const SourcePicker());
-    if (key != null) await _useSource(key);
-  }
-
-  Future<void> _useSource(String key) async {
-    final app = AppScope.of(context);
-    await app.attempt(() => app.library.setSetting('source', key));
-    if (mounted && _asked != null) await _search();
   }
 
   @override
@@ -147,11 +122,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([app.library, app.player.state]),
       builder: (_, _) {
-        final source = _source(app), found = _found, to = widget.target;
-        final others = [
-          for (final s in app.searchable)
-            if (s != source) WheelRow('Search ${s.name}', onSelect: () => _useSource(s.key)),
-        ];
+        final found = _found, to = widget.target;
         final waiting = _asked != null && found == null && _error == null;
         Widget? message;
         List<WheelRow> rows;
@@ -160,12 +131,11 @@ class _SearchScreenState extends State<SearchScreen> {
           message = MessagePanel(glyph: offline ? Glyph.noSignal : Glyph.warn, title: ErrorList.title(e), text: plain(e));
           rows = [
             WheelRow('Try again', onSelect: _search),
-            if (offline && app.library.downloaded.isNotEmpty)
-              WheelRow('Play a download', onSelect: () => app.play(app.library.downloaded, 0, label: 'Downloads')),
-            if (!offline) ...others,
+            if (offline && app.library.files.isNotEmpty)
+              WheelRow('Play my files', onSelect: () => app.play(app.library.files, 0, label: 'My files')),
           ];
         } else if (waiting) {
-          message = MessagePanel(busy: true, title: 'Searching', text: 'Looking for $_asked on ${source.name}.');
+          message = MessagePanel(busy: true, title: 'Searching', text: 'Looking for $_asked on YouTube.');
           rows = const [];
         } else if (found == null) {
           final recent = _recent(app);
@@ -183,9 +153,9 @@ class _SearchScreenState extends State<SearchScreen> {
           message = MessagePanel(
             glyph: Glyph.search,
             title: 'No songs found',
-            text: '${source.name} has nothing for $_asked. Try fewer words, or look somewhere else.',
+            text: 'YouTube has nothing for $_asked. Try fewer words.',
           );
-          rows = [...others, WheelRow('Change the search', onSelect: _focus.requestFocus)];
+          rows = [WheelRow('Change the search', onSelect: _focus.requestFocus)];
         } else {
           rows = [
             for (var i = 0; i < found.length; i++)
@@ -195,7 +165,6 @@ class _SearchScreenState extends State<SearchScreen> {
                       : () => app.addToTape(to, found[i])),
           ];
         }
-        final where = WheelRow('Search in', detail: source.name, chevron: true, onSelect: _pickSource);
         return WheelList(
           key: _list,
           header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -212,41 +181,8 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
             ?message,
           ]),
-          // When something went wrong, the ways forward come first.
-          rows: [
-            if (message == null || waiting) where,
-            ...rows,
-            if (message != null && !waiting) where,
-          ],
+          rows: rows,
         );
-      },
-    );
-  }
-}
-
-class SourcePicker extends StatelessWidget {
-  const SourcePicker({super.key});
-  static const _about = {
-    'audius': 'Independent artists',
-    'archive': 'Live recordings and old records',
-    'youtube': 'Nearly every song, in YouTube\'s own player',
-  };
-  @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context), now = app.library.setting('source', 'audius');
-    return ListenableBuilder(
-      listenable: app.library,
-      builder: (_, _) {
-        final all = app.searchable, at = all.indexWhere((s) => s.key == now);
-        return WheelList(initial: at < 0 ? 0 : at, rows: [
-          for (final s in all)
-            WheelRow(s.name, sub: _about[s.key], glyph: s.key == now ? Glyph.check : null, onSelect: () => app.nav.pop(s.key)),
-          if (!app.youtubeOn)
-            WheelRow('YouTube',
-                sub: 'Switched off',
-                chevron: true,
-                onSelect: () => app.nav.push<void>('YouTube', (_) => const YouTubeSetting())),
-        ]);
       },
     );
   }

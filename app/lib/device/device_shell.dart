@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/contracts.dart';
+import '../screens/app.dart' show AppScope;
+import '../youtube/stage_layout.dart';
 import 'click_wheel.dart';
 import 'dot_screen.dart';
 import 'skin.dart';
@@ -17,8 +19,9 @@ import 'wheel_list.dart';
 
 typedef DeviceLayout = ({bool wide, Rect screen, double wheel, Offset wheelCentre});
 
-/// Where the parts go for a given size. Pure, so tests can check it.
-DeviceLayout deviceLayout(Size s, EdgeInsets pad) {
+/// Where the parts go for a given size. Pure, so tests can check it. [leastScreen] is what the
+/// dot screen needs in height, at the wheel's expense.
+DeviceLayout deviceLayout(Size s, EdgeInsets pad, {double leastScreen = 0}) {
   final w = s.width - pad.horizontal, h = s.height - pad.vertical;
   final wide = s.width > s.height * 1.15;
   if (wide) {
@@ -30,11 +33,14 @@ DeviceLayout deviceLayout(Size s, EdgeInsets pad) {
     final r = Rect.fromLTWH(pad.left + m + math.max(0, spare), pad.top + m, screen, h - 2 * m);
     return (wide: true, screen: r, wheel: wheel, wheelCentre: Offset(r.right + column / 2, pad.top + h / 2));
   }
-  final m = (w * 0.04).clamp(12.0, 28.0);
-  final screenH = h * 0.552 - m;
+  var m = (w * 0.04).clamp(12.0, 28.0), screenH = h * 0.552 - m;
+  final least = leastScreen + _screenSide + _screenLip + 1;
+  final tight = leastScreen > 0 && screenH < least;
+  final usual = math.min(w - 2 * m - 12, h - m - screenH - 2 * m);
+  if (tight) (m, screenH) = (11, least);
   final screenW = math.min(w - 2 * m, screenH * 1.35);
   final below = h - m - screenH;
-  final wheel = math.min(math.min(w - 2 * m - 12, below - 2 * m), 560.0);
+  final wheel = math.min(math.min(usual, below - 8), 560.0);
   return (
     wide: false,
     screen: Rect.fromLTWH(pad.left + (w - screenW) / 2, pad.top + m, screenW, screenH),
@@ -62,6 +68,10 @@ abstract interface class Housing {
   void menu();
   void minimise();
   void close();
+
+  /// Makes the device at least [least] for as long as something needs it, then gives it its size back.
+  void enlarge(Size least);
+  void shrinkBack();
 }
 
 class DeviceShell extends StatelessWidget {
@@ -117,6 +127,8 @@ class DeviceShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context), media = MediaQuery.of(context), housing = this.housing;
+    // Not there yet on the start-up screen.
+    final stage = context.getInheritedWidgetOfExactType<AppScope>()?.app.youtube;
     return FocusScope(
       autofocus: true,
       onKeyEvent: _onKey,
@@ -131,30 +143,37 @@ class DeviceShell extends StatelessWidget {
             }
           },
           onPointerPanZoomUpdate: (e) => input.scroll(-e.panDelta.dy, perDetent: 24),
-          child: LayoutBuilder(builder: (context, box) {
-            final scale = deviceScale(box.biggest), size = box.biggest / scale;
-            // The loose device has room above the screen for its two buttons.
-            final pad = housing == null ? media.viewPadding / scale : const EdgeInsets.only(top: _lip);
-            final l = deviceLayout(size, pad);
-            final radius = housing == null ? 0.0 : bodyRadius(size);
-            return FittedBox(
-              fit: BoxFit.fill,
-              child: SizedBox.fromSize(
-                size: size,
-                child: MediaQuery(
-                  data: media.copyWith(size: size, devicePixelRatio: media.devicePixelRatio * scale),
-                  child: _parts(skin, l, radius, housing),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([input.nav, stage?.active, player.state]),
+            builder: (_, _) => LayoutBuilder(builder: (context, box) {
+              final scale = deviceScale(box.biggest), size = box.biggest / scale;
+              // The loose device has room above the screen for its two buttons.
+              final pad = housing == null ? media.viewPadding / scale : const EdgeInsets.only(top: _lip);
+              // YouTube's picture may not shrink with the rest, so on a small device the wheel makes room for it,
+              // but only while it is there.
+              final picture = scale < 1 && input.nav.top.name == 'now' && stageShowing(stage, player);
+              final l = deviceLayout(size, pad,
+                  leastScreen: picture ? stageLeastHeight(strip: StatusStrip.heightFor(media.textScaler), shrink: scale) : 0);
+              final radius = housing == null ? 0.0 : bodyRadius(size);
+              return FittedBox(
+                fit: BoxFit.fill,
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: MediaQuery(
+                    data: media.copyWith(size: size, devicePixelRatio: media.devicePixelRatio * scale),
+                    child: _parts(skin, l, radius, housing),
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );
   }
 
   Widget _parts(Skin skin, DeviceLayout l, double radius, Housing? housing) {
-    final lip = l.wide ? 30.0 : 23.0, side = l.wide ? 14.0 : 11.0;
+    final lip = l.wide ? 30.0 : _screenLip, side = l.wide ? 14.0 : _screenSide;
     return Stack(children: [
       Positioned.fill(
         child: GestureDetector(
@@ -230,6 +249,9 @@ class DeviceShell extends StatelessWidget {
 
 /// Extra shell above the screen of a loose device.
 const _lip = 9.0;
+
+/// The black rim of an upright device's screen: at the top and sides, and at the bottom.
+const _screenSide = 11.0, _screenLip = 23.0;
 
 /// A small key moulded into the top edge of the body. Its print shows when the pointer is near.
 class MouldedButton extends StatefulWidget {
