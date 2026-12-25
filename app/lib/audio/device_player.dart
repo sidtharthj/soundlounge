@@ -149,6 +149,7 @@ class DevicePlayer implements Player {
       volume: _volume,
       sourceLabel: _label,
       failure: _failure,
+      ended: _ended,
     );
     _runTicker();
   }
@@ -263,6 +264,10 @@ class DevicePlayer implements Player {
     _saveQueueSoon();
     _emit();
   }
+
+  Future<void>? Function()? _beforeRepeat;
+  @override
+  set beforeRepeat(Future<void>? Function()? ask) => _beforeRepeat = ask;
 
   @override
   Future<void> setShuffle(bool on) async {
@@ -577,7 +582,8 @@ class DevicePlayer implements Player {
     }
     final next = _want ? _following() : null;
     if (next != null) {
-      unawaited(_start(next, maySkip: true));
+      final wait = next <= _index ? _beforeRepeat?.call() : null;
+      unawaited(wait == null ? _start(next, maySkip: true) : _startAfter(wait, next));
       return;
     }
     _ticket++;
@@ -585,6 +591,21 @@ class DevicePlayer implements Player {
     _ended = true;
     _setPosition(length);
     unawaited(_quietly(_engine.pause()));
+    _saveSpot();
+    _emit();
+  }
+
+  /// The queue begins again once [wait] is over. Pausing or choosing something else meanwhile counts.
+  Future<void> _startAfter(Future<void> wait, int next) async {
+    final ticket = ++_ticket;
+    _pending = true;
+    _loaded = _buffering = false;
+    unawaited(_quietly(_engine.pause()));
+    _emit();
+    await _quietly(wait);
+    if (ticket != _ticket || _disposed) return;
+    if (_want) return _start(next, maySkip: true);
+    _park(next);
     _saveSpot();
     _emit();
   }

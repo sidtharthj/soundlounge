@@ -87,13 +87,12 @@ void main() {
     expect(title(r), 'Add to a playlist');
     await choose(t, r, 'Songs to learn');
     expect(r.library.playlist('y')!.tracks, [songs[3]]);
-    expect((title(r), r.app.nav.notice.value), ('Song options', 'Added to Songs to learn.'));
-    await choose(t, r, 'Add to a playlist');
+    expect((title(r), r.app.nav.notice.value), ('Add to a playlist', 'Added to Songs to learn.'));
     await choose(t, r, 'New playlist');
     await type(t, 'Kites');
     expect(r.library.playlists.first.title, 'Kites');
     expect(r.library.playlists.first.tracks, [songs[3]]);
-    expect(title(r), 'Song options');
+    expect(title(r), 'Add to a playlist');
   });
 
   testWidgets('play all, shuffle play and a single song', (t) async {

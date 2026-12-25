@@ -8,7 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import '../core/contracts.dart';
-import '../screens/app.dart' show AppScope;
+import '../screens/app.dart' show App, AppScope, otherSide, sideName;
 import '../youtube/stage_layout.dart';
 import '../youtube/youtube_stage.dart';
 import 'device_nav.dart';
@@ -16,6 +16,7 @@ import 'dithered_art.dart';
 import 'marquee.dart';
 import 'pixel.dart';
 import 'skin.dart';
+import 'wheel_list.dart' show WheelInputScope;
 
 /// Overridden in tests so pictures show the same time.
 DateTime Function() deviceClock = DateTime.now;
@@ -28,14 +29,15 @@ class DotScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Not there yet on the start-up screen.
-    final stage = context.getInheritedWidgetOfExactType<AppScope>()?.app.youtube;
+    final app = context.getInheritedWidgetOfExactType<AppScope>()?.app, stage = app?.youtube;
     return ListenableBuilder(
-      listenable: Listenable.merge([nav, stage?.active, player.state]),
-      builder: (context, _) => _screen(context, stage, stageShowing(stage, player)),
+      listenable: Listenable.merge([nav, stage?.active, player.state, app?.deck.motion]),
+      builder: (context, _) => _screen(context, stage, stageShowing(stage, player), app?.showsPicture ?? false),
     );
   }
 
-  Widget _screen(BuildContext context, YouTubeStage? stage, bool showing) {
+  /// The picture stays where it is in the tree while it is not [wanted], so that its page is not loaded again.
+  Widget _screen(BuildContext context, YouTubeStage? stage, bool showing, bool wanted) {
     final skin = SkinScope.of(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
@@ -47,7 +49,7 @@ class DotScreen extends StatelessWidget {
           final dpr = MediaQuery.devicePixelRatioOf(context);
           final text = MediaQuery.textScalerOf(context);
           // Google's page needs all the room there is.
-          final spot = showing && nav.top.name != 'signin'
+          final spot = wanted && nav.top.name != 'signin'
               ? stageSpot(
                   box.biggest,
                   scale: s,
@@ -110,15 +112,19 @@ class DotScreen extends StatelessWidget {
 
 /// A display of the stereo: the same glass and dots, with [child] enlarged by [scale].
 class DotPanel extends StatelessWidget {
-  const DotPanel({super.key, required this.scale, required this.child});
+  const DotPanel({super.key, required this.scale, required this.child, this.top = true, this.bottom = true});
   final double scale;
+
+  /// False where another one goes on behind the same glass.
+  final bool top, bottom;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context), dpr = MediaQuery.devicePixelRatioOf(context);
+    const round = Radius.circular(3);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: BorderRadius.vertical(top: top ? round : Radius.zero, bottom: bottom ? round : Radius.zero),
       child: ColoredBox(
         color: skin.bg,
         child: LayoutBuilder(
@@ -131,7 +137,7 @@ class DotPanel extends StatelessWidget {
                 child: DotScale(scale: dpr * scale, child: child),
               ),
             ),
-            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: GlassPainter(skin, dpr)))),
+            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: GlassPainter(skin, dpr, top: top)))),
           ]),
         ),
       ),
@@ -141,7 +147,8 @@ class DotPanel extends StatelessWidget {
 
 /// The screen's grid of dots, and the shadow its rim throws on it.
 class GlassPainter extends CustomPainter {
-  GlassPainter(this.skin, this.dpr);
+  GlassPainter(this.skin, this.dpr, {this.top = true});
+  final bool top;
   final Skin skin;
   final double dpr;
 
@@ -177,12 +184,12 @@ class GlassPainter extends CustomPainter {
             const Color(0xFF000000).withValues(alpha: alpha),
             const Color(0x00000000),
           ]).createShader(r));
-    shade(Rect.fromLTWH(0, 0, size.width, 9), Alignment.topCenter, Alignment.bottomCenter, 0.26);
+    if (top) shade(Rect.fromLTWH(0, 0, size.width, 9), Alignment.topCenter, Alignment.bottomCenter, 0.26);
     shade(Rect.fromLTWH(0, 0, 6, size.height), Alignment.centerLeft, Alignment.centerRight, 0.16);
   }
 
   @override
-  bool shouldRepaint(GlassPainter o) => o.skin != skin || o.dpr != dpr;
+  bool shouldRepaint(GlassPainter o) => o.skin != skin || o.dpr != dpr || o.top != top;
 }
 
 class StatusStrip extends StatelessWidget {
@@ -199,21 +206,53 @@ class StatusStrip extends StatelessWidget {
   /// Fixed, so that whatever lies over the screen knows where the page begins.
   static double heightFor(TextScaler text) => math.max(34, (text.scale(18) * 1.15).ceilToDouble() + 13);
 
+  /// Always in reach, however long the list below is.
+  Widget _back(BuildContext context, Skin skin) {
+    void go() => (WheelInputScope.maybeOf(context)?.menu ?? nav.pop)();
+    return Semantics(
+      button: true,
+      label: 'Go back',
+      onTap: go,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: go,
+        child: SizedBox(width: 38, height: double.infinity, child: Center(child: PixelIcon(Glyph.back, color: skin.ink))),
+      ),
+    );
+  }
+
+  Widget _swap(App app, Skin skin, String to) => Semantics(
+        button: true,
+        label: 'Swap to side $to',
+        onTap: app.deck.swap,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: app.deck.swap,
+          child: SizedBox(width: 48, height: double.infinity, child: Center(child: PixelIcon(Glyph.swap, color: skin.ink))),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context);
     final style = pixelText(skin.ink, 18, weight: 600);
+    // Next to a picture that takes all the room, this strip alone can say that a tape is playing.
+    final app = song == null ? null : AppScope.of(context), tape = app?.deck.loaded;
     return Container(
       height: heightFor(MediaQuery.textScalerOf(context)),
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 5),
+      padding: const EdgeInsets.only(right: 14),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: skin.ink, width: 2))),
       child: Row(children: [
+        ListenableBuilder(listenable: nav, builder: (context, _) => nav.canPop ? _back(context, skin) : const SizedBox(width: 14)),
         Expanded(
           child: ListenableBuilder(
             listenable: Listenable.merge([nav, nav.notice]),
             builder: (_, _) {
-              if (song case final song?) {
+              if (song case final now?) {
                 final notice = nav.notice.value;
+                final song = tape == null ? now : 'Side ${sideName(tape.side)}: $now';
                 return Semantics(
                     header: notice == null, liveRegion: notice != null, child: Marquee(notice ?? song, style: style));
               }
@@ -224,7 +263,7 @@ class StatusStrip extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(width: 10),
+        if (tape == null) const SizedBox(width: 10) else _swap(app!, skin, sideName(otherSide(tape.side))),
         if (!brief) ...[
           ValueListenableBuilder(
             valueListenable: player.sleepRemaining,
@@ -251,7 +290,7 @@ class StatusStrip extends StatelessWidget {
           ),
         ],
         // The stereo has the time in large figures while nothing plays.
-        if (!brief || player.state.value.current != null) DeviceClock(style: style),
+        if (tape == null && (!brief || player.state.value.current != null)) DeviceClock(style: style),
       ]),
     );
   }

@@ -49,9 +49,9 @@ class Skin {
     Skin('Night', const Color(0xFF2A2D33), const Color(0xFF1B1D22), const Color(0xFF4A4E57),
         const Color(0xFFE8794A), const Color(0xFF20261F), const Color(0xFFC5D3AE)),
     // New ones go last: the library remembers the place in this list.
-    Skin('Black and silver', const Color(0xFF1A1B1E), const Color(0xFF0C0D0F), const Color(0xFF34373C),
+    Skin('Tuxedo', const Color(0xFF1A1B1E), const Color(0xFF0C0D0F), const Color(0xFF34373C),
         const Color(0xFFC9CED5), const Color(0xFF14171A), const Color(0xFFD9DEE3)),
-    Skin('Blue and white', const Color(0xFF1F5DB8), const Color(0xFF153F82), const Color(0xFFF2F4F7),
+    Skin('Sailor', const Color(0xFF1F5DB8), const Color(0xFF153F82), const Color(0xFFF2F4F7),
         const Color(0xFFFFFFFF), const Color(0xFF123056), const Color(0xFFF1F6FC)),
   ];
 

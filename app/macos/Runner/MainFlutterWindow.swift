@@ -6,10 +6,10 @@ import FlutterMacOS
 /// It can also fill the screen, in a space of its own like any other window. The system remembers the
 /// small size meanwhile, and puts the window back.
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
-  /// The shorter side may shrink to 260 points, the longer to 400. Any smaller, and an upright device
+  /// The shorter side may shrink to 250 points, the longer to 336. Any smaller, and an upright device
   /// has no room for YouTube's picture.
-  private static let short: CGFloat = 260
-  private static let long: CGFloat = 400
+  private static let short: CGFloat = 250
+  private static let long: CGFloat = 336
 
   override func awakeFromNib() {
     let controller = FlutterViewController()
@@ -47,7 +47,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let room = NSScreen.main?.visibleFrame.size ?? size
     let quarter = min(room.height / 2 / size.height, room.width / 2 / size.width)
     let fit = min(1, max(quarter, Self.long / size.height))
-    return NSSize(width: size.width * fit, height: size.height * fit)
+    return NSSize(width: max(size.width * fit, Self.short), height: size.height * fit)
   }
 
   // Windows without a title bar refuse all of the following unless told otherwise.

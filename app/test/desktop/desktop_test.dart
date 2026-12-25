@@ -48,11 +48,11 @@ void main() {
 
   const sizes = {
     'start': Size(261, 408),
-    'least_tall': Size(260, 400),
-    'least_wide': Size(400, 260),
-    'thin': Size(260, 1000),
-    'flat': Size(1200, 260),
-    'squarish': Size(400, 390),
+    'least_tall': Size(250, 336),
+    'least_wide': Size(336, 250),
+    'thin': Size(250, 1000),
+    'flat': Size(1200, 250),
+    'squarish': Size(336, 326),
     'large_tall': Size(800, 1400),
     'large_wide': Size(1800, 1000),
   };
@@ -216,7 +216,7 @@ void main() {
     // Too large for the screens: shrunk, so that its edges can be reached.
     final tall = placeOnScreens('240,16,880,13107', one)!;
     expect(tall.height, 824);
-    expect(tall.width, greaterThanOrEqualTo(260));
+    expect(tall.width, greaterThanOrEqualTo(250));
     expect(one.single.contains(tall.topLeft), isTrue);
     expect(placeOnScreens('0,0,3000,900', two), const Rect.fromLTWH(0, 0, 3000, 900));
     for (final bad in ['', 'a,b,c,d', '1,2,3', '0,0,NaN,600', '0,0,5,5']) {

@@ -326,6 +326,57 @@ void main() {
       expect(r.engine.loads, hasLength(1));
     });
 
+    check('starting over waits for whoever asked for it', (r) {
+      final rewound = Completer<void>();
+      var asked = 0;
+      r.player.beforeRepeat = () {
+        asked++;
+        return rewound.future;
+      };
+      r.play('ab', start: 1);
+      r.go(() => r.player.setLoop(LoopMode.all));
+      r.wait(61);
+      expect((asked, r.title, r.engine.loads.length), (1, 'b', 1));
+      r.go(() async => rewound.complete());
+      expect((r.title, r.now.status, r.engine.loads.length), ('a', PlayerStatus.playing, 2));
+      r.wait(61);
+      expect((asked, r.title), (1, 'b'), reason: 'only the start of the queue is a new start');
+    });
+
+    check('paused while waiting, the queue stands at its start', (r) {
+      final rewound = Completer<void>();
+      r.player.beforeRepeat = () => rewound.future;
+      r.play('ab', start: 1);
+      r.go(() => r.player.setLoop(LoopMode.all));
+      r.wait(61);
+      r.go(r.player.toggle);
+      r.go(() async => rewound.complete());
+      expect((r.title, r.now.status), ('a', PlayerStatus.paused));
+    });
+
+    check('something else chosen while waiting plays on', (r) {
+      final rewound = Completer<void>();
+      r.player.beforeRepeat = () => rewound.future;
+      r.play('ab', start: 1);
+      r.go(() => r.player.setLoop(LoopMode.all));
+      r.wait(61);
+      r.play('cd');
+      r.go(() async => rewound.complete());
+      expect((r.title, r.now.status), ('c', PlayerStatus.playing));
+    });
+
+    check('the end of the queue is told apart from a pause', (r) {
+      r.play('ab', start: 1);
+      r.wait(5);
+      r.go(r.player.toggle);
+      expect(r.now.ended, isFalse);
+      r.go(r.player.toggle);
+      r.wait(61);
+      expect((r.now.ended, r.now.status), (true, PlayerStatus.paused));
+      r.go(r.player.toggle);
+      expect(r.now.ended, isFalse);
+    });
+
     check('other failures never skip', (r) {
       r.play('abc');
       r.engine.onLoad = (_) => const AppFailure(FailureKind.offline, 'Offline.');

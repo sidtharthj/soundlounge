@@ -82,6 +82,9 @@ void main() {
   for (final page in const ['now', 'search', 'search_results', 'tape', 'tape_new', 'settings', 'now_error', 'now_youtube_error']) {
     testWidgets('picture of $page on the stereo', (t) => picture(t, 'page_$page', 'file', page: page));
   }
+  for (final (name, size) in const [('tape_now', laptop), ('tape_now_1024', Size(1024, 576)), ('tape_now_tall', Size(1080, 1920)), ('tape_now_4k', Size(3840, 2160))]) {
+    testWidgets('picture of $name', (t) => picture(t, name, 'tape', size: size, page: 'now_tape'));
+  }
   testWidgets('picture of large text', (t) => picture(t, 'text', 'long', text: 1.5, page: 'liked'));
   testWidgets('picture of large text on a small screen',
       (t) => picture(t, 'text_1024', 'long', size: const Size(1024, 576), dpr: 1.5, text: 1.5, page: 'liked'));
@@ -94,7 +97,7 @@ void main() {
     await shoot(t, 'stereo_notice');
   });
   for (final (name, size, skin) in const [
-    ('small', Size(260, 400), 0),
+    ('small', Size(250, 336), 0),
     ('silver', Size(420, 800), 4),
     ('white', Size(420, 800), 5),
   ]) {

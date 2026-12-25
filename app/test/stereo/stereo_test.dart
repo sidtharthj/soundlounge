@@ -181,7 +181,7 @@ void main() {
     final stage = FakeStage(), r = rig(stage: stage, queue: youTubeSongs);
     await showBig(t, r);
     expect(picture, findsOneWidget);
-    final box = t.getRect(find.byType(StageView)).deflate(stageFrame);
+    final box = t.getRect(find.byType(StageView));
     stage.active.value = false;
     await settle(t);
     expect((picture.evaluate().length, find.byType(DitheredArt).evaluate().length), (0, 1));
@@ -425,7 +425,9 @@ void main() {
     await t.tap(find.text('20 minutes'));
     await settle(t);
     expect(r.player.sleepRemaining.value, const Duration(minutes: 20));
-    expect((title(r), t.widget<FrontKey>(key('Sleep timer')).lit), ('Home', true));
+    expect((title(r), t.widget<FrontKey>(key('Sleep timer')).lit), ('Sleep timer', true));
+    await t.tap(key('Home'));
+    await settle(t);
     await t.tap(key('Liked songs'));
     await settle(t);
     await t.tap(key('Options'));
@@ -730,7 +732,7 @@ void main() {
     final housing = BigHousing(big: false);
     desktopHousing = housing;
     addTearDown(() => desktopHousing = null);
-    for (final size in const [Size(260, 400), Size(400, 260), Size(420, 800)]) {
+    for (final size in const [Size(250, 336), Size(336, 250), Size(420, 800)]) {
       final r = rig();
       await show(t, r, size: size);
       final screen = t.getRect(find.byType(DevicePages));

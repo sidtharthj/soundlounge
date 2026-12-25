@@ -34,7 +34,10 @@ screen ONLY for the playing marker and record/tape state. Text is always 100% in
 - Status strip: screen title left; playing glyph and time right. Rows are full width, 44px or taller; selected row inverts
   (ink background, bg text), and sub-menus show a chevron.
 - Now playing: dot-art cover, title (marquee if long), artist, progress as a stepped bar with elapsed / remaining.
-- Mixtape: a drawn cassette, label colour and name, with the two reels sized by tape used.
+- Mixtape: a drawn cassette with name and minutes on a label in the tape's color, the two reels sized by tape used.
+- A playing tape is seen in the deck: a dark well behind glass, a lamp that is lit while it runs. It goes in from above in steps,
+  is lifted out and turned for the other side, and its reels run backwards while it rewinds. Each move takes 1.5 to 2.5 s.
+- Back: an arrow in the title strip and the last row of every list. Only the user goes back; a choice never closes its page.
 
 ## Motion
 - Screen changes slide in 6 discrete steps over 160 ms. Selection moves instantly. The wheel follows the finger 1:1.
@@ -55,12 +58,14 @@ page, same song: switching never stops the music and never loses the place. It a
   wheel colour, light from the top left, screws, engraved labels, fabric or slotted speaker grilles at the sides.
   No glass, no glow, no neon, no wheel, and not a scaled-up iPod. The pixel type stays on the displays only.
 - Main display, the largest part: the browsing pages (home, search, playlists, tapes, settings) in the four screen tones.
-- Station display: title and artist large, times, shuffle, repeat, sleep, and a radio tuning scale whose needle is the
+- Station display, above it in a frame of its own: title and artist large, times, shuffle, repeat, sleep, and a radio tuning scale whose needle is the
   place in the song. Always light print on dark glass, so that it is the first thing one sees. The needle can be dragged to seek.
-- Picture (YouTube, cover or cassette): ALWAYS top right, in a bezel of its own, about a fifth to a quarter of the width and never
+- Picture (YouTube, cover or cassette): ALWAYS top right, at the top of the right-hand screen, about a fifth to a quarter of the width and never
   more. Clearly larger than on the pocket player, never the centre of attention. YouTube's rules hold: at least
   200x200 real pixels, nothing over it.
-- Up next: the queue stays in view below the picture.
+- Up next: the queue stays in view below the picture, on the same screen.
+- With a tape in the deck, Now playing shows the deck in one half of the main display and its controls in the other. The picture
+  then shows the song's cover.
 - Controls that turn and press: a large volume knob, a tuning knob that moves through the list (press to select, hold
   for options), transport keys, shuffle, repeat, like, sleep, back, and a row of preset keys for the home entries.
 - Nothing decorative may pretend to measure something: no level meters, because YouTube gives no sound levels.

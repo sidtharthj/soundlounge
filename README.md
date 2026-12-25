@@ -1,43 +1,102 @@
+<div align="center">
+
 # SoundLounge
 
-A pocket YouTube music player that sits on your desktop or in your phone, with a click wheel you actually turn.
-Make it fill the screen of a computer and it becomes a hi-fi stereo. For Windows, Android and Mac.
-No adverts of its own, no tracking.
+**The music player you turn, not scroll.**
 
-**[Download the latest version](https://github.com/sidtharthj/soundlounge/releases/latest)**
+A pocket player with a real click wheel, mixtapes that go into a cassette deck, and a hi-fi stereo when you fill the screen.
+All of YouTube's music behind it. Free, for Windows, Android and Mac.
 
-![SoundLounge on the desktop](docs/device.png)
+**[⬇ Download the latest version](https://github.com/sidtharthj/soundlounge/releases/latest)**
 
-![SoundLounge filling the screen](docs/stereo.png)
+![Three SoundLounge players: a song, a mixtape in the deck, and a search](docs/device.png)
 
-## What it does
+</div>
 
-- **Click wheel.** Spin to scroll, change the volume or seek. Touch, mouse and keyboard work too.
-- **No window frame.** On Windows and Mac you only see the device. It opens in a
-  quarter of the screen; drag its body to move it, pull an edge to resize it.
-- **Full screen.** On Windows and Mac the pocket player turns into a stereo with a tuning dial, knobs and keys.
-  The music plays on and you stay on the same page. Press F11 or the middle button at the top.
-- **Playlists and mixtapes.** Ordinary playlists without limits, or a 60 or 90 minute cassette with two sides.
-- **Your own files, likes, queue, sleep timer and backups.**
-- **Six colours**, with cover art redrawn in dots.
+## Spin it
 
-## Where the music comes from
+The wheel is the whole player. Turn it to scroll, change the volume or seek; press the middle to choose. It ticks under
+your finger on a phone, follows your mouse on a computer, and every key you would expect works too.
 
-Everything you search for comes from YouTube, and you can play as a guest or sign in under **YouTube account** on the
-home screen. You sign in on Google's own page, on Windows in a browser window beside the app;
-SoundLounge never sees your password.
+On your desktop there is no window around it, just the player. Drag it anywhere, make it any size.
 
-- Songs play in YouTube's own small player. It has to stay visible, so they pause when the app is hidden or minimised.
-- YouTube's adverts stay, unless the account you signed in with is free of them.
-- Songs cannot be downloaded.
-- Signing in does not bring your YouTube playlists or likes into SoundLounge.
+## Make a mixtape. Then play it like one.
 
-Audio files of your own can be added under **My files**. Those also play in the background: on Windows and Mac, closing
-the app during such a song leaves it playing from the tray or menu bar.
+<img align="right" width="300" src="docs/tape.gif" alt="A cassette goes into the deck, plays, and is turned over">
 
-## Building it
+Pick 60 or 90 minutes, fill side A and side B, give it a name, a note and a color.
 
-You need [Flutter 3.50](https://docs.flutter.dev/get-started/install).
+Press play and the cassette slides into the deck, the door shuts, and the reels start to turn. They really do fill and
+empty as the side plays.
+
+- **Swap sides** at any moment, right where you are
+- **Rewind** when a side ends, or turn repeat on and the tape rewinds itself
+- **Share a tape** as a short code that a friend can paste into theirs
+
+<br clear="right">
+
+## Fill the screen. Now it is a stereo.
+
+![SoundLounge as a stereo with a tape in the deck](docs/stereo.png)
+
+One key turns the pocket player into a full hi-fi, without missing a beat of the song. A tuning dial that follows the
+music and can be dragged, heavy knobs for volume and lists, a key for every page, and what plays next always in view.
+
+![The stereo with a list of liked songs](docs/stereo_song.png)
+
+## Find anything
+
+Start typing and the top songs appear as you go. Or paste a YouTube link, a song or a whole playlist, and it opens.
+
+## Six colors
+
+![Field blue, Putty, Tomato, Night, Tuxedo and Sailor](docs/colors.png)
+
+**Field blue, Putty, Tomato, Night, Tuxedo** and **Sailor**. The player, the wheel, the screen and every cover change along,
+and the covers are redrawn dot by dot to match.
+
+## And everything else you want from a player
+
+| | |
+|---|---|
+| **Playlists** | As many as you like, as long as you like |
+| **Liked songs and history** | One press on the heart, and it is there tomorrow |
+| **Your own files** | Add the music you have. It plays on in the background |
+| **Queue** | Play next, add to the end, jump, remove |
+| **Similar songs** | One song leads to the next |
+| **Sleep timer** | 10 to 90 minutes, and the music stops |
+| **Your account, or none** | Play as a guest, or sign in with YouTube on Google's own page |
+| **Media keys** | Headset buttons, lock screen and keyboard all work |
+| **Backup** | Everything you made, in one file, to take along |
+| **Private** | No tracking and no adverts of its own. Your library stays on your device |
+
+## Get it
+
+| | |
+|---|---|
+| **Windows** | [Download](https://github.com/sidtharthj/soundlounge/releases/latest) the `setup.exe` and open it. If Windows asks: **More info > Run anyway** |
+| **Android** | [Download](https://github.com/sidtharthj/soundlounge/releases/latest) the `.apk` on your phone and open it |
+| **Mac** | [Download](https://github.com/sidtharthj/soundlounge/releases/latest) the `.dmg`, drag the app to Applications, and allow it once under **System Settings > Privacy & Security** |
+
+<details>
+<summary><b>Keys</b></summary>
+
+| Key | Does |
+|---|---|
+| Up, Down, Enter | Turn and press the wheel |
+| Esc or Backspace | Back |
+| Space | Play or pause |
+| Left, Right | Previous or next song |
+| + and - | Volume |
+| / | Search |
+| F11, or Ctrl+Cmd+F on a Mac | Pocket player or stereo |
+
+</details>
+
+<details>
+<summary><b>For developers</b></summary>
+
+Built with [Flutter 3.50](https://docs.flutter.dev/get-started/install). One code base for all three systems.
 
 ```
 cd app
@@ -48,18 +107,17 @@ flutter build macos --release                                       # on a Mac
 ```
 
 Windows also needs Developer Mode and the Visual Studio Build Tools with "Desktop development with C++".
-GitHub builds the Mac app on every push to `main`.
-
-The downloads are not signed. Windows may warn (**More info > Run anyway**), and on a Mac you have to allow the app the
-first time under **System Settings > Privacy & Security**. What the app protects and what not is in [SECURITY.md](SECURITY.md).
-
-## Finding your way
+GitHub builds the Mac app on every push to `main`, and plays music in it.
 
 - `app/`: the app
 - `docs/`: [product idea](docs/PRODUCT.md), [design](docs/DESIGN.md), [current state](docs/SUMMARY.md)
-- `packaging/`: the Windows installer script
+- `packaging/`: the Windows installer script and the pictures on this page
+- [SECURITY.md](SECURITY.md): what the app protects, and how to report a problem
 
 SoundLounge 1.x, the original Python and React version, is in the git history up to commit `3ab709c`.
+
+</details>
+
 SoundLounge is not connected with YouTube or Google.
 
 Made with AI assistance.

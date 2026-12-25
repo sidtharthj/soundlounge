@@ -77,6 +77,7 @@ class WheelList extends StatefulWidget {
     this.onSelected,
     this.onTurn,
     this.onMenu,
+    this.back = true,
   });
 
   final List<WheelRow> rows;
@@ -89,18 +90,31 @@ class WheelList extends StatefulWidget {
   /// Return true to use the turn yourself.
   final bool Function(WheelTurn turn)? onTurn;
   final bool Function()? onMenu;
+
+  /// Ends with a row that goes back, on every page but the first. Not where another row says the same.
+  final bool back;
   @override
   State<WheelList> createState() => WheelListState();
 }
 
 class WheelListState extends State<WheelList> {
   final _scroll = ScrollController();
-  late int _at = _clamp(widget.initial);
+  int _at = 0;
+  bool _placed = false;
   WheelPort? _port;
   List<double> _tops = const [0];
 
   int get selected => _at;
-  int _clamp(int i) => widget.rows.isEmpty ? 0 : i.clamp(0, widget.rows.length - 1);
+
+  /// Those of the page and, below them, the way back.
+  late List<WheelRow> _rows = widget.rows;
+  void _join() {
+    final nav = WheelInputScope.maybeOf(context)?.nav;
+    final back = widget.back && nav != null && nav.pages.first != PageScope.of(context).page;
+    _rows = back ? [...widget.rows, WheelRow('Back', glyph: Glyph.back, onSelect: () => _menu() ? null : nav.pop())] : widget.rows;
+  }
+
+  int _clamp(int i) => _rows.isEmpty ? 0 : i.clamp(0, _rows.length - 1);
 
   void select(int i, {bool reveal = true}) {
     i = _clamp(i);
@@ -115,7 +129,7 @@ class WheelListState extends State<WheelList> {
   double get _headerHeight => widget.header == null ? 0 : _headerSize;
 
   void _reveal() {
-    if (!_scroll.hasClients || widget.rows.isEmpty) return;
+    if (!_scroll.hasClients || _rows.isEmpty) return;
     final pos = _scroll.position;
     if (!pos.hasContentDimensions) return;
     final h = _headerHeight;
@@ -179,7 +193,7 @@ class WheelListState extends State<WheelList> {
 
   void _turn(WheelTurn t) {
     if (widget.onTurn?.call(t) ?? false) return;
-    if (widget.rows.isEmpty) return;
+    if (_rows.isEmpty) return;
     var from = _at;
     if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
       // After a drag the selection may be out of sight. Pick it up again at the edge of what is visible.
@@ -192,22 +206,22 @@ class WheelListState extends State<WheelList> {
         from = _clamp(from);
       }
     }
-    select(from + t.rows(widget.rows.length));
+    select(from + t.rows(_rows.length));
   }
 
   void _select() {
-    if (widget.rows.isEmpty) return;
-    widget.rows[_at].onSelect?.call();
+    if (_rows.isEmpty) return;
+    _rows[_at].onSelect?.call();
   }
 
   void _hold() {
-    if (widget.rows.isEmpty) return;
-    final r = widget.rows[_at];
+    if (_rows.isEmpty) return;
+    final r = _rows[_at];
     (r.onMore ?? r.onSelect)?.call();
   }
 
   bool _options() {
-    final more = widget.rows.isEmpty ? null : widget.rows[_at].onMore;
+    final more = _rows.isEmpty ? null : _rows[_at].onMore;
     more?.call();
     return more != null;
   }
@@ -217,6 +231,9 @@ class WheelListState extends State<WheelList> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _join();
+    if (!_placed) _at = _clamp(widget.initial);
+    _placed = true;
     _port = PageScope.of(context).page.port
       ..onTurn = _turn
       ..onSelect = _select
@@ -229,6 +246,7 @@ class WheelListState extends State<WheelList> {
   @override
   void didUpdateWidget(WheelList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _join();
     _at = _clamp(_at);
   }
 
@@ -275,7 +293,7 @@ class WheelListState extends State<WheelList> {
     final wide = box.maxWidth >= wideRows;
     final one = math.max(44.0, scaler.scale(21) * 1.15 + 18).roundToDouble();
     final two = math.max(56.0, scaler.scale(20) * 1.15 + scaler.scale(14.5) * 1.3 + 14).roundToDouble();
-    final rows = widget.rows;
+    final rows = _rows;
     final tops = List<double>.filled(rows.length + 1, 0);
     for (var i = 0; i < rows.length; i++) {
       tops[i + 1] = tops[i] + (rows[i].sub == null || wide ? one : two);

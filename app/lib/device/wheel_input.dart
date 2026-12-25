@@ -10,11 +10,14 @@ import 'feedback.dart';
 import 'wheel_math.dart';
 
 class WheelInput {
-  WheelInput({required this.nav, required this.player, required this.feedback, required this.openSearch});
+  WheelInput({required this.nav, required this.player, required this.feedback, required this.openSearch, this.busy});
   final DeviceNav nav;
   final Player player;
   final WheelFeedback feedback;
   final VoidCallback openSearch;
+
+  /// The cassette deck is moving. Its song starts by itself in a moment.
+  final bool Function()? busy;
 
   /// Where the index notch points. Starts at two o'clock, clear of the printed controls.
   final ValueNotifier<double> angle = ValueNotifier(0.7);
@@ -91,6 +94,7 @@ class WheelInput {
 
   void _control(Future<void> Function() act) {
     feedback.press();
+    if (busy?.call() ?? false) return;
     if (player.state.value.current == null) {
       nav.say('Nothing to play yet. Pick a song first.');
       return;

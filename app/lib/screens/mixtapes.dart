@@ -4,7 +4,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../core/contracts.dart';
 import '../core/models.dart';
 import '../device/cassette.dart';
 import '../device/device_nav.dart';
@@ -13,8 +12,8 @@ import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import '../device/wheel_math.dart';
 import 'app.dart';
+import 'deck_view.dart';
 import 'files.dart';
-import 'now_playing.dart';
 import 'search.dart';
 import 'text_entry.dart';
 import 'tracks.dart';
@@ -46,9 +45,9 @@ class MixtapesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: app.library,
+      listenable: Listenable.merge([app.library, app.player.state, app.deck.motion]),
       builder: (_, _) {
-        final tapes = app.library.mixtapes;
+        final tapes = app.library.mixtapes, inDeck = app.deck.loaded?.tape.id;
         return WheelList(
           // Someone with tapes most likely wants one of them.
           initial: tapes.isEmpty ? 0 : 1,
@@ -64,10 +63,11 @@ class MixtapesScreen extends StatelessWidget {
             for (final m in tapes)
               WheelRow(m.title,
                   swatch: tapeLabel(m.labelColor),
-                  sub: 'A ${left(m.left(TapeSide.a))} left, B ${left(m.left(TapeSide.b))} left',
+                  playing: m.id == inDeck,
+                  sub: m.id == inDeck ? 'In the deck' : 'A ${left(m.left(TapeSide.a))} left, B ${left(m.left(TapeSide.b))} left',
                   detail: '${m.minutes}',
                   chevron: true,
-                  semantics: '${m.title}, ${m.minutes} minute tape',
+                  semantics: '${m.title}, ${m.minutes} minute tape${m.id == inDeck ? ', in the deck' : ''}',
                   onSelect: () => openTape(app, m.id)),
             WheelRow('Add from a code', chevron: true, onSelect: () => _import(app)),
           ],
@@ -89,7 +89,7 @@ Future<String?> newTape(App app, {bool open = true}) async {
   return id;
 }
 
-/// Creates a tape, or changes the name, note and label of one.
+/// Creates a tape, or changes the name, note and color of one.
 class TapeEditor extends StatefulWidget {
   const TapeEditor({super.key, this.tape});
   final Mixtape? tape;
@@ -153,7 +153,8 @@ class _TapeEditorState extends State<TapeEditor> {
         WheelRow('Name', detail: _title.isEmpty ? 'Not set' : _title, chevron: true, onSelect: () => _name(app)),
         if (old == null)
           WheelRow('Length', detail: '$_minutes min', onSelect: () => setState(() => _minutes = _minutes == 60 ? 90 : 60)),
-        WheelRow('Label',
+        WheelRow('Color',
+            swatch: tapeLabel(_label),
             detail: tapeLabels[_label.clamp(0, tapeLabels.length - 1)].$1,
             onSelect: () => setState(() => _label = (_label + 1) % tapeLabels.length)),
         WheelRow('Note', detail: _note.isEmpty ? 'None' : _note, chevron: true, onSelect: () async {
@@ -199,6 +200,9 @@ class _TapeScreenState extends State<TapeScreen> {
 
   int _lead = 0;
 
+  /// The side in the deck, which this page turns over along with.
+  TapeSide? _followed;
+
   void _drop(App app, Mixtape m) {
     final d = _draft!;
     setState(() => _draft = null);
@@ -229,6 +233,7 @@ class _TapeScreenState extends State<TapeScreen> {
         (_) => WheelList(
               header: MessagePanel(
                   glyph: Glyph.warn, title: 'Delete ${m.title}?', text: 'The tape cannot be brought back. The songs themselves stay.'),
+              back: false,
               rows: [
                 WheelRow('Keep the tape', onSelect: () => app.nav.pop(false)),
                 WheelRow('Delete the tape', onSelect: () => app.nav.pop(true)),
@@ -251,26 +256,31 @@ class _TapeScreenState extends State<TapeScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context), skin = SkinScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.library, app.player.state]),
+      listenable: Listenable.merge([app.library, app.player.state, app.deck.motion]),
       builder: (context, _) {
-        final m = app.library.mixtape(widget.id);
+        final m = app.library.mixtape(widget.id), deck = app.deck.loaded;
+        final inDeck = deck?.tape.id == widget.id ? deck!.side : null;
+        if (inDeck != _followed && _draft == null) {
+          _followed = inDeck;
+          _side = inDeck ?? _side;
+        }
         if (m == null) {
           return WheelList(
             header: const MessagePanel(glyph: Glyph.tape, title: 'This tape is gone', text: 'It was deleted.'),
-            rows: [WheelRow('Back', onSelect: app.nav.pop)],
+            rows: const [],
           );
         }
         final songs = _draft ?? m.side(_side), name = sideName(_side);
-        final on = playingTape(app.library, app.player.state.value);
-        final here = on != null && on.tape.id == m.id && on.side == _side;
+        final here = inDeck == _side;
         final playable = songs.isNotEmpty && _draft == null;
         _lead = songs.isEmpty ? 0 : 2;
-        final turnOver = WheelRow('Turn over to side ${sideName(otherSide(_side))}', onSelect: () {
+        final turnOver = WheelRow('Look at side ${sideName(otherSide(_side))}', onSelect: () {
           setState(() => _side = otherSide(_side));
           _list.currentState?.select(0);
         });
         return WheelList(
           key: _list,
+          back: _draft == null,
           onTurn: _turn,
           onMenu: () {
             if (_draft == null) return false;
@@ -280,10 +290,12 @@ class _TapeScreenState extends State<TapeScreen> {
           header: _heading(app, skin, m, here),
           rows: [
             if (songs.isNotEmpty) ...[
-              WheelRow('Play side $name',
-                  glyph: Glyph.play,
-                  onSelect: playable ? () => app.play(m.side(_side), 0, label: sideLabel(m, _side)) : () => _drop(app, m)),
-              turnOver,
+              if (here && playable)
+                for (final a in deckActions(app)) WheelRow(a.label, glyph: a.glyph, detail: a.detail, onSelect: a.act)
+              else ...[
+                WheelRow('Play side $name', glyph: Glyph.play, onSelect: playable ? () => app.playTape(m, _side) : () => _drop(app, m)),
+                turnOver,
+              ],
             ],
             for (var i = 0; i < songs.length; i++)
               if (_draft != null)
@@ -296,7 +308,7 @@ class _TapeScreenState extends State<TapeScreen> {
                 () {
                   final t = songs[i];
                   final row = trackRow(app, t,
-                      onSelect: () => app.play(m.side(_side), i, label: sideLabel(m, _side)),
+                      onSelect: () => app.playTape(m, _side, i),
                       extra: [
                         if (songs.length > 1) WheelRow('Move on the tape', glyph: Glyph.move, onSelect: () => _pickUp(app, t, i, m)),
                         WheelRow('Take off the tape', onSelect: () => _remove(app, t)),
@@ -312,7 +324,7 @@ class _TapeScreenState extends State<TapeScreen> {
                 glyph: Glyph.plus,
                 chevron: true,
                 onSelect: () => app.nav.push<void>('Add to side $name', (_) => AddSongs(target: TapeTarget(m.id, _side)))),
-            if (songs.isEmpty) turnOver,
+            if (songs.isEmpty || here && playable) turnOver,
             WheelRow('Edit tape', chevron: true, onSelect: () => _edit(app, m)),
             WheelRow('Copy tape code',
                 onSelect: () => app.attempt(() => app.system.copy(app.library.shareCode(m)),
@@ -327,37 +339,34 @@ class _TapeScreenState extends State<TapeScreen> {
   }
 
   Widget _heading(App app, Skin skin, Mixtape m, bool here) {
-    final songs = _draft ?? m.side(_side), now = app.player.state.value.current;
-    final before = here ? tapeBefore(m, _side, now!) : Duration.zero;
+    final songs = _draft ?? m.side(_side), s = app.player.state.value, moving = app.deck.motion.value != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: LayoutBuilder(
         builder: (_, box) => ValueListenableBuilder(
           valueListenable: app.player.position,
-          builder: (_, pos, _) {
-            final head = here ? (before + pos).inMilliseconds / m.sideLength.inMilliseconds : null;
+          builder: (_, _, _) {
+            final head = here ? (moving ? 0.0 : app.deck.wound) : null;
             // Side by side where the screen is wide and low, so that the songs stay in view.
             final wide = box.maxWidth >= wideRows - 28;
-            final cassette = Cassette(
-              title: m.title,
-              label: tapeLabel(m.labelColor),
-              side: sideName(_side),
-              minutes: m.minutes,
+            final cassette = LoadedCassette(
+              app: app,
+              tape: m,
+              side: _side,
               width: wide ? 230 : (box.maxWidth * 0.68).clamp(150, 280),
               wound: head ?? tapeUsed(m, _side),
-              turning: here && app.player.state.value.status == PlayerStatus.playing,
             );
             final facts = [
               TapeStrip(
                 songs: [for (final t in songs) t.duration],
                 total: m.sideLength,
-                playing: here ? songs.indexOf(now!) : -1,
-                head: head?.clamp(0, 1),
+                playing: here && !moving && s.current != null ? songs.indexOf(s.current!) : -1,
+                head: head,
               ),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
-                  child: Text('Side ${sideName(_side)}, ${songs.isEmpty ? 'blank' : count(songs.length, 'song')}',
+                  child: Text(here ? deckLine(app) : 'Side ${sideName(_side)}, ${songs.isEmpty ? 'blank' : count(songs.length, 'song')}',
                       style: pixelText(skin.ink, 18), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
                 Text('${clock(m.left(_side))} left', style: pixelText(skin.ink, 18)),
@@ -463,8 +472,12 @@ class PickSide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    return ListenableBuilder(listenable: app.library, builder: (_, _) => _sides(app));
+  }
+
+  Widget _sides(App app) {
     final m = app.library.mixtape(tapeId);
-    if (m == null) return WheelList(rows: [WheelRow('Back', onSelect: app.nav.pop)]);
+    if (m == null) return const WheelList(rows: []);
     return WheelList(
       header: track.duration > Duration.zero
           ? SongHeading(track)
@@ -481,13 +494,7 @@ class PickSide extends StatelessWidget {
                   ? 'Already on this side'
                   : m.fits(track, s) || track.duration <= Duration.zero
                       ? '${clock(m.left(s))} left'
-                      : 'Too long by ${clock(track.duration - m.left(s))}', onSelect: () async {
-            if (await app.addToTape(TapeTarget(m.id, s), track)) {
-              // Past the list of tapes, back to where the song was.
-              app.nav.pop();
-              app.nav.pop();
-            }
-          }),
+                      : 'Too long by ${clock(track.duration - m.left(s))}', onSelect: () => app.addToTape(TapeTarget(m.id, s), track)),
       ],
     );
   }

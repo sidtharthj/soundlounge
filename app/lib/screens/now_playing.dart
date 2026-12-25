@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 
 import '../core/contracts.dart';
 import '../core/models.dart';
-import '../device/cassette.dart';
 import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/marquee.dart';
@@ -18,25 +17,11 @@ import '../device/wheel_math.dart';
 import '../stereo/stereo_scope.dart';
 import '../youtube/stage_layout.dart';
 import 'app.dart';
+import 'deck.dart';
+import 'deck_view.dart';
 import 'mixtapes.dart';
 import 'queue.dart';
 import 'tracks.dart';
-
-/// Works out which tape and side is playing, if any.
-({Mixtape tape, TapeSide side})? playingTape(Library lib, PlayerSnapshot s) {
-  final label = s.sourceLabel, now = s.current;
-  if (label == null || now == null) return null;
-  for (final m in lib.mixtapes) {
-    for (final side in TapeSide.values) {
-      if (label == sideLabel(m, side) && m.side(side).contains(now)) return (tape: m, side: side);
-    }
-  }
-  return null;
-}
-
-/// Tape used before the current song, for the reels and the playhead.
-Duration tapeBefore(Mixtape m, TapeSide side, Track now) =>
-    m.side(side).takeWhile((t) => t != now).fold(Duration.zero, (a, t) => a + t.duration);
 
 enum _Setting { volume, place }
 
@@ -57,14 +42,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   Timer? _send, _idle;
   WheelPort? _port;
   late App app;
+  DevicePage? _page;
+  final _list = GlobalKey();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     app = AppScope.of(context);
-    _port = PageScope.of(context).page.port;
+    if (_page == null) {
+      _page = PageScope.of(context).page;
+      for (final l in [app.player.state, app.deck.motion, app.library]) {
+        l.addListener(_nameLater);
+      }
+      _nameLater();
+    }
+    _port = _page!.port;
     _claim();
   }
+
+  /// The strip at the top says which tape is in the deck. Not while something is being built.
+  void _nameLater() => scheduleMicrotask(() {
+        if (mounted) _page!.title.value = app.deck.loaded?.tape.title ?? 'Now playing';
+      });
 
   void _claim() => _port!
     ..onTurn = _turn
@@ -127,6 +126,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
   @override
   void dispose() {
+    for (final l in [app.player.state, app.deck.motion, app.library]) {
+      l.removeListener(_nameLater);
+    }
     _send?.cancel();
     _idle?.cancel();
     _target.dispose();
@@ -144,10 +146,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.player.state, app.library]),
+      listenable: Listenable.merge([app.player.state, app.library, app.deck.motion]),
       builder: (context, _) {
-        final s = app.player.state.value, t = s.current;
-        if (t == null) {
+        final s = app.player.state.value, t = s.current, stereo = StereoScope.of(context), moving = app.deck.motion.value != null;
+        if (t == null && !moving) {
           return WheelList(
             header: const MessagePanel(
                 glyph: Glyph.tape, title: 'Nothing playing', text: 'Find a song, or put on one of your tapes.'),
@@ -159,9 +161,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             ],
           );
         }
-        if (StereoScope.of(context)) return _onStereo(s, t);
+        if (stereo) return _onStereo(s, t);
         // Coming from the empty state, the list has let go of the wheel by now.
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted && _port?.onTurn == null ? _claim() : null);
+        if (moving || t == null) return _handling(skin);
         final stage = StageScope.of(context);
         final room = stage?.height == 0 ? null : stage?.spot?.room;
         // Only while YouTube's picture needs the space.
@@ -176,6 +179,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             if (!tight) const SizedBox(height: 6),
             if (s.status == PlayerStatus.failed)
               _failed(skin, s)
+            else if (app.deck.ended)
+              _sideEnded()
             else if (room != StageRoom.title)
               _progress(skin, s, t, short: tight),
           ]),
@@ -184,11 +189,53 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     );
   }
 
+  /// The tape going in, being turned over or rewound: nothing else matters for that moment.
+  Widget _handling(Skin skin) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(children: [
+          Expanded(child: LayoutBuilder(builder: (_, box) => Center(child: DeckView(app: app, size: DeckView.sizeFor(box.biggest))))),
+          const SizedBox(height: 10),
+          Text(deckLine(app), style: pixelText(skin.ink, 22, weight: 600), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ]),
+      );
+
+  /// In place of the progress bar, which has nothing more to say.
+  Widget _sideEnded() {
+    final all = deckActions(app);
+    return Row(children: [
+      for (final (i, a) in all.indexed) ...[
+        if (i > 0) const SizedBox(width: 10),
+        Expanded(child: ScreenButton(a.label, filled: i == 0, onTap: a.act)),
+      ],
+    ]);
+  }
+
   /// The song itself is on the station display there, so this page is for what can be done with it.
   /// Volume and place can be set here too, for those who only use the keys.
-  Widget _onStereo(PlayerSnapshot s, Track t) => ListenableBuilder(
+  /// With a tape in it, the deck takes half of the display.
+  Widget _onStereo(PlayerSnapshot s, Track? t) {
+    final list = _stereoList(s, t);
+    if (app.deck.loaded == null) return list;
+    return LayoutBuilder(builder: (context, box) {
+      final ink = SkinScope.of(context).ink, deck = TapePanel(app: app);
+      return box.maxWidth >= 560 && box.maxWidth > box.maxHeight * 1.1
+          ? Row(children: [
+              SizedBox(width: (box.maxWidth * 0.54).roundToDouble(), child: deck),
+              Container(width: 2, color: ink),
+              Expanded(child: list),
+            ])
+          : Column(children: [
+              SizedBox(height: (box.maxHeight * 0.5).roundToDouble(), child: deck),
+              Container(height: 2, color: ink),
+              Expanded(child: list),
+            ]);
+    });
+  }
+
+  Widget _stereoList(PlayerSnapshot s, Track? t) => ListenableBuilder(
         listenable: Listenable.merge([app.player.sleepRemaining, _target]),
         builder: (_, _) => WheelList(
+          key: _list,
           onTurn: (turn) {
             switch (_setting) {
               case null:
@@ -211,7 +258,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               if (s.index + 1 < s.queue.length) WheelRow('Skip this song', onSelect: () => app.attempt(app.player.next)),
             ],
             // Not twice, when it is the way out already.
-            ...playingRows(app, t).where((r) => s.status != PlayerStatus.failed || r.label != wayOut(app, s).label),
+            if (t == null) ...tapeRows(app) else ...playingRows(app, t).where((r) => s.status != PlayerStatus.failed || r.label != wayOut(app, s).label),
             _settingRow('Volume', _Setting.volume, '${(s.volume * 100).round()}'),
             if (_length > Duration.zero)
               _settingRow('Place in the song', _Setting.place, clock(_target.value ?? app.player.position.value)),
@@ -264,10 +311,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       final Widget main;
       double height;
       if (on != null) {
-        // Widest cassette that fits both ways, in whole dots.
-        final w = Cassette.widthFor(math.min(box.maxWidth - 40, box.maxHeight * 92 / 56));
-        height = Cassette.heightFor(w);
-        final before = tapeBefore(on.tape, on.side, t);
+        final deck = DeckView.sizeFor(Size(box.maxWidth - 40, box.maxHeight));
+        height = deck.height;
         final songs = on.tape.side(on.side);
         // Room to spare goes to the side laid flat, so the end of the tape is in view.
         final strip = box.maxHeight - height >= 28;
@@ -275,34 +320,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         main = Expanded(
           child: Align(
             alignment: Alignment.topLeft,
-            child: ValueListenableBuilder(
-              valueListenable: app.player.position,
-              builder: (_, pos, _) {
-                final at = (before + pos).inMilliseconds / on.tape.sideLength.inMilliseconds;
-                return SizedBox(
-                  width: w,
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Cassette(
-                      title: on.tape.title,
-                      label: tapeLabel(on.tape.labelColor),
-                      side: sideName(on.side),
-                      minutes: on.tape.minutes,
-                      width: w,
-                      wound: at,
-                      turning: s.status == PlayerStatus.playing,
-                    ),
-                    if (strip) ...[
-                      const SizedBox(height: 14),
-                      TapeStrip(
-                        songs: [for (final t in songs) t.duration],
-                        total: on.tape.sideLength,
-                        playing: songs.indexOf(t),
-                        head: at.clamp(0, 1),
-                      ),
-                    ],
-                  ]),
-                );
-              },
+            child: SizedBox(
+              width: deck.width,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                DeckView(app: app, size: deck),
+                if (strip) ...[
+                  const SizedBox(height: 14),
+                  TapeProgress(app: app, songs: songs, tape: on.tape, playing: songs.indexOf(t)),
+                ],
+              ]),
             ),
           ),
         );
@@ -367,17 +393,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       });
 
   Widget _titles(Skin skin, PlayerSnapshot s, Track t, {bool short = false}) {
-    final liked = app.library.isLiked(t.id);
-    return Row(children: [
+    final liked = app.library.isLiked(t.id), on = app.deck.loaded;
+    return LayoutBuilder(builder: (context, box) => Row(children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Marquee(t.title, style: pixelText(skin.ink, 25, weight: 600)),
-          if (!short) Text(t.artist, style: readingText(skin.ink, size: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (!short)
+            Row(children: [
+              Expanded(child: Text(t.artist, style: readingText(skin.ink, size: 16), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (on != null) Text(' Side ${sideName(on.side)}', style: pixelText(skin.ink, 18, height: 1.1)),
+            ]),
         ]),
       ),
-      ScreenTap(label: liked ? 'Unlike' : 'Like', onTap: () => app.like(t), child: PixelIcon(liked ? Glyph.heart : Glyph.heartOff, color: skin.ink)),
+      if (on != null)
+        ScreenTap(
+            label: 'Swap to side ${sideName(otherSide(on.side))}',
+            onTap: app.deck.swap,
+            child: PixelIcon(Glyph.swap, color: skin.ink)),
+      // Still under options where there is no room for it.
+      if (on == null || box.maxWidth >= 340)
+        ScreenTap(label: liked ? 'Unlike' : 'Like', onTap: () => app.like(t), child: PixelIcon(liked ? Glyph.heart : Glyph.heartOff, color: skin.ink)),
       ScreenTap(label: 'Options', onTap: _options, child: PixelIcon(Glyph.more, color: skin.ink)),
-    ]);
+    ]));
   }
 
   Widget _progress(Skin skin, PlayerSnapshot s, Track t, {bool short = false}) => ListenableBuilder(
@@ -512,22 +549,28 @@ class PlayingOptions extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context), p = app.player;
     return ListenableBuilder(
-      listenable: Listenable.merge([p.state, p.sleepRemaining, app.library]),
+      listenable: Listenable.merge([p.state, p.sleepRemaining, app.library, app.deck.motion]),
       builder: (_, _) => WheelList(header: SongHeading(track), rows: playingRows(app, track)),
     );
   }
 }
 
+List<WheelRow> tapeRows(App app) =>
+    [for (final a in deckActions(app)) WheelRow(a.label, glyph: a.glyph, detail: a.detail, onSelect: a.act)];
+
 List<WheelRow> playingRows(App app, Track track) {
   final p = app.player, s = p.state.value, sleep = p.sleepRemaining.value;
+  final on = app.deck.loaded;
   return [
+    ...tapeRows(app),
+    if (on != null) WheelRow('Open the tape', glyph: Glyph.tape, chevron: true, onSelect: () => openTape(app, on.tape.id)),
     WheelRow('Queue',
         detail: s.queue.isEmpty ? 'Empty' : '${s.index + 1} of ${s.queue.length}', chevron: true, onSelect: () => openQueue(app)),
     if (track.isYouTube && track.link != null) WheelRow('Open in YouTube', onSelect: () => openOnYouTube(app, track)),
     ...songActions(app, track),
-    WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: () => app.attempt(() => p.setShuffle(!s.shuffle))),
+    if (on == null) WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: app.toggleShuffle),
     WheelRow('Repeat',
-        detail: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => 'All', LoopMode.one => 'This song' },
+        detail: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => on == null ? 'All' : 'This side', LoopMode.one => 'This song' },
         onSelect: () => turnRepeat(app)),
     WheelRow('Sleep timer', detail: sleep == null ? 'Off' : '${sleep.inMinutes + 1} min', chevron: true, onSelect: () => openSleep(app)),
   ];
@@ -540,20 +583,34 @@ void openSleep(App app) => app.nav.push<void>('Sleep timer', (_) => const SleepS
 void turnRepeat(App app) =>
     app.attempt(() => app.player.setLoop(LoopMode.values[(app.player.state.value.loop.index + 1) % LoopMode.values.length]));
 
-class SleepScreen extends StatelessWidget {
+class SleepScreen extends StatefulWidget {
   const SleepScreen({super.key});
   @override
+  State<SleepScreen> createState() => _SleepScreenState();
+}
+
+class _SleepScreenState extends State<SleepScreen> {
+  int? _chosen;
+
+  @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = AppScope.of(context), left = app.player.sleepRemaining;
     void set(int? minutes) {
+      setState(() => _chosen = minutes);
       app.player.setSleepTimer(minutes == null ? null : Duration(minutes: minutes));
-      app.nav.pop();
       app.nav.say(minutes == null ? 'The sleep timer is off.' : 'Music stops in $minutes minutes.');
     }
 
-    return WheelList(rows: [
-      WheelRow('Off', glyph: app.player.sleepRemaining.value == null ? Glyph.check : null, onSelect: () => set(null)),
-      for (final m in const [10, 20, 30, 45, 60, 90]) WheelRow('$m minutes', onSelect: () => set(m)),
-    ]);
+    return ValueListenableBuilder(
+      valueListenable: left,
+      builder: (_, now, _) => WheelList(rows: [
+        WheelRow('Off', glyph: now == null ? Glyph.check : null, onSelect: () => set(null)),
+        for (final m in const [10, 20, 30, 45, 60, 90])
+          WheelRow('$m minutes',
+              glyph: now != null && _chosen == m ? Glyph.check : null,
+              detail: now != null && _chosen == m ? '${now.inMinutes + 1} min left' : null,
+              onSelect: () => set(m)),
+      ]),
+    );
   }
 }

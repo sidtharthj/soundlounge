@@ -64,7 +64,7 @@ abstract interface class Library implements Listenable {
   /// The path of one of [files], when it is still there.
   String? localPath(String trackId);
 
-  /// Settings: 'searches' (String), 'skin' (int), 'click' (bool), 'haptics' (bool), 'pixelArt' (bool), 'volume' (double).
+  /// Settings: 'searches' (String), 'skin' (int), 'click' (bool), 'haptics' (bool), 'pixelArt' (bool), 'tapeSound' (bool), 'volume' (double).
   T setting<T extends Object>(String key, T fallback);
   Future<void> setSetting(String key, Object value);
 
@@ -91,6 +91,7 @@ class PlayerSnapshot {
     this.volume = 1,
     this.sourceLabel,
     this.failure,
+    this.ended = false,
   });
   final List<Track> queue;
   final int index;
@@ -102,6 +103,9 @@ class PlayerSnapshot {
   /// Where the queue came from, for example a tape name and side.
   final String? sourceLabel;
   final AppFailure? failure;
+
+  /// Stopped by itself after the last song.
+  final bool ended;
   Track? get current => index >= 0 && index < queue.length ? queue[index] : null;
 }
 
@@ -126,6 +130,9 @@ abstract interface class Player {
   Future<void> setVolume(double v);
   Future<void> setLoop(LoopMode m);
   Future<void> setShuffle(bool on);
+
+  /// Asked when the queue has ended and is about to start again. The first song waits for the answer, if there is one.
+  set beforeRepeat(Future<void>? Function()? ask);
 
   /// Stops playback after the given time; null cancels.
   void setSleepTimer(Duration? d);

@@ -15,7 +15,9 @@ import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/feedback.dart';
 import '../device/wheel_input.dart';
+import '../youtube/stage_layout.dart' show stageShowing;
 import '../youtube/youtube_stage.dart';
+import 'deck.dart';
 import 'home.dart';
 import 'now_playing.dart';
 import 'search.dart';
@@ -71,8 +73,10 @@ class App {
         DeviceFeedback(
           clickOn: () => library.setting('click', false),
           hapticsOn: () => system.hasHaptics && library.setting('haptics', true),
+          tapeOn: () => library.setting('tapeSound', true),
         );
-    input = WheelInput(nav: nav, player: player, feedback: this.feedback, openSearch: openSearch);
+    input = WheelInput(nav: nav, player: player, feedback: this.feedback, openSearch: openSearch, busy: () => deck.motion.value != null);
+    deck = TapeDeck(this);
     player.state.addListener(_onPlayer);
   }
 
@@ -87,6 +91,12 @@ class App {
   late final DeviceNav nav;
   late final WheelInput input;
   late final WheelFeedback feedback;
+  late final TapeDeck deck;
+
+  /// Whether YouTube's picture is wanted on the pocket player's screen. On Now playing it makes room for the deck
+  /// while the tape is being handled, and once the side has ended.
+  bool get showsPicture =>
+      stageShowing(youtube, player) && !(nav.top.name == 'now' && (deck.motion.value != null || deck.ended));
 
   /// The skin being tried in settings, before it is chosen.
   final ValueNotifier<int?> trySkin = ValueNotifier(null);
@@ -121,7 +131,19 @@ class App {
       () => next ? player.playNext(t) : player.addToQueue(t),
       done: next ? 'Playing next.' : 'Added to the queue.');
 
+  /// Puts the tape in the deck, where it can be seen.
+  void playTape(Mixtape m, TapeSide side, [int start = 0]) {
+    unawaited(deck.play(m, side, start));
+    openNowPlaying();
+  }
+
+  void toggleShuffle() {
+    if (deck.loaded != null) return nav.say('A tape plays its songs in their own order.');
+    attempt(() => player.setShuffle(!player.state.value.shuffle));
+  }
+
   void play(List<Track> tracks, int start, {String? label}) {
+    deck.cancel();
     unawaited(attempt(() => player.playAll(tracks, start: start, label: label)));
     openNowPlaying();
   }
@@ -162,6 +184,7 @@ class App {
   void dispose() {
     player.state.removeListener(_onPlayer);
     input.dispose();
+    deck.dispose();
     feedback.dispose();
     nav.dispose();
     trySkin.dispose();

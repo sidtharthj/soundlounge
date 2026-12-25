@@ -133,6 +133,7 @@ class PlaylistScreen extends StatelessWidget {
                   glyph: Glyph.warn,
                   title: 'Delete ${l.title}?',
                   text: 'The playlist cannot be brought back. The songs themselves stay.'),
+              back: false,
               rows: [
                 WheelRow('Keep the playlist', onSelect: () => app.nav.pop(false)),
                 WheelRow('Delete the playlist', onSelect: () => app.nav.pop(true)),
@@ -152,7 +153,7 @@ class PlaylistScreen extends StatelessWidget {
         if (l == null) {
           return WheelList(
             header: const MessagePanel(glyph: Glyph.play, title: 'This playlist is gone', text: 'It was deleted.'),
-            rows: [WheelRow('Back', onSelect: app.nav.pop)],
+            rows: const [],
           );
         }
         final songs = l.tracks;
@@ -202,14 +203,12 @@ class PickPlaylist extends StatelessWidget {
     var added = false;
     if (!await app.attempt(() async => added = await app.library.addToPlaylist(l.id, track))) return;
     if (!added) return app.nav.say('It is already in ${l.title}.');
-    app.nav.pop();
     app.nav.say('Added to ${l.title}.');
   }
 
   Future<void> _new(App app) async {
     final id = await newPlaylist(app, tracks: [track]);
     if (id == null) return;
-    app.nav.pop();
     app.nav.say('Added to ${app.library.playlist(id)?.title}.');
   }
 

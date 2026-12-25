@@ -11,7 +11,7 @@ import '../device/wheel_list.dart';
 import '../stereo/stereo_scope.dart';
 import 'app.dart';
 
-const appVersion = '2.2.0';
+const appVersion = '2.4.0';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -28,8 +28,9 @@ class SettingsScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: lib,
       builder: (_, _) => WheelList(rows: [
-        WheelRow('Colour', detail: Skin.at(lib.setting('skin', 0)).name, chevron: true, onSelect: () => open('Colour', const SkinScreen())),
+        WheelRow('Color', detail: Skin.at(lib.setting('skin', 0)).name, chevron: true, onSelect: () => open('Color', const SkinScreen())),
         toggle('Click sound', 'click', false),
+        toggle('Tape sounds', 'tapeSound', true),
         if (app.system.hasHaptics) toggle('Vibration', 'haptics', true),
         toggle('Pixel covers', 'pixelArt', true),
         WheelRow('Backup', chevron: true, onSelect: () => open('Backup', const BackupScreen())),
@@ -40,7 +41,7 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-/// The device changes colour while the wheel moves over the names. Going back undoes it.
+/// The device changes color while the wheel moves over the names. Going back undoes what was not selected.
 class SkinScreen extends StatefulWidget {
   const SkinScreen({super.key});
   @override
@@ -76,7 +77,8 @@ class _SkinScreenState extends State<SkinScreen> {
         for (var i = 0; i < Skin.all.length; i++)
           WheelRow(Skin.all[i].name, swatch: Skin.all[i].shell, glyph: null, detail: i == now ? 'In use' : null, onSelect: () async {
             app.trySkin.value = i;
-            if (await app.attempt(() => app.library.setSetting('skin', i)) && mounted) app.nav.pop();
+            // Stays here: the next one may look even better.
+            if (await app.attempt(() => app.library.setSetting('skin', i)) && mounted) setState(() {});
           }),
       ],
     );
@@ -231,9 +233,32 @@ class _WheelScrollState extends State<WheelScroll> {
         controller: _c,
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
         physics: const ClampingScrollPhysics(),
-        itemCount: widget.children.length,
-        itemBuilder: (_, i) => widget.children[i],
+        itemCount: widget.children.length + 1,
+        itemBuilder: (context, i) => i < widget.children.length ? widget.children[i] : _back(context),
       );
+
+  /// The centre button does the same, from anywhere on the page.
+  Widget _back(BuildContext context) {
+    final skin = SkinScope.of(context), nav = AppScope.of(context).nav;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: nav.pop,
+        child: Container(
+          color: skin.ink,
+          constraints: const BoxConstraints(minHeight: 44),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(children: [
+            PixelIcon(Glyph.back, color: skin.bg),
+            const SizedBox(width: 14),
+            Text('Back', style: pixelText(skin.bg, 21)),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class LicencesScreen extends StatefulWidget {
@@ -267,7 +292,7 @@ class _LicencesScreenState extends State<LicencesScreen> {
     if (all == null) {
       return WheelList(
         header: const MessagePanel(busy: true, title: 'One moment', text: 'Collecting the licences.'),
-        rows: [WheelRow('Cancel', onSelect: app.nav.pop)],
+        rows: const [],
       );
     }
     final names = all.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));

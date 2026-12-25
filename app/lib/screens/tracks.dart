@@ -44,14 +44,8 @@ class SongOptions extends StatelessWidget {
       builder: (_, _) => WheelList(
         header: SongHeading(track),
         rows: [
-          WheelRow('Play next', onSelect: () {
-            app.nav.pop();
-            app.enqueue(track, next: true);
-          }),
-          WheelRow('Add to queue', onSelect: () {
-            app.nav.pop();
-            app.enqueue(track, next: false);
-          }),
+          WheelRow('Play next', onSelect: () => app.enqueue(track, next: true)),
+          WheelRow('Add to queue', onSelect: () => app.enqueue(track, next: false)),
           ...songActions(app, track),
           ...extra,
         ],
@@ -139,7 +133,6 @@ class CreditScreen extends StatelessWidget {
         if (link != null)
           WheelRow(isFile ? 'Copy file path' : 'Copy link',
               onSelect: () => app.attempt(() => app.system.copy(link), done: 'Copied.')),
-        WheelRow('Back', onSelect: app.nav.pop),
       ],
     );
   }
@@ -271,14 +264,14 @@ class _LoadedTracksState extends State<LoadedTracks> {
       return WheelList(
         key: const ValueKey('wait'),
         header: MessagePanel(busy: true, title: 'One moment', text: widget.waiting),
-        rows: [WheelRow('Cancel', onSelect: app.nav.pop)],
+        rows: const [],
       );
     }
     if (got.tracks.isEmpty) {
       return WheelList(
         key: const ValueKey('empty'),
         header: MessagePanel(glyph: Glyph.search, title: 'Nothing here', text: widget.empty),
-        rows: [WheelRow('Back', onSelect: app.nav.pop), WheelRow('Search', chevron: true, onSelect: app.openSearch)],
+        rows: [WheelRow('Search', chevron: true, onSelect: app.openSearch)],
       );
     }
     return ListenableBuilder(

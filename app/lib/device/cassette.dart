@@ -1,4 +1,4 @@
-/// A cassette drawn in screen dots. Only the paper label carries colour.
+/// A cassette drawn in screen dots. Only the label carries colour.
 library;
 
 import 'dart:math' as math;
@@ -17,6 +17,7 @@ class Cassette extends StatefulWidget {
     this.side = 'A',
     this.minutes = 60,
     this.turning = false,
+    this.rewinding = false,
     this.width = 276,
   });
 
@@ -28,8 +29,13 @@ class Cassette extends StatefulWidget {
   final String side;
   final int minutes;
   final bool turning;
+
+  /// While [turning]: fast, and the other way.
+  final bool rewinding;
   final double width;
 
+  /// Dots across.
+  static const wide = _w;
   static const _w = 92, _h = 56;
   static double widthFor(double width) => _dot(width) * _w;
   static double heightFor(double width) => _dot(width) * _h;
@@ -44,7 +50,12 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
 
   void _sync() {
     final go = widget.turning && !MediaQuery.disableAnimationsOf(context);
-    if (go && !_c.isAnimating) _c.repeat();
+    final turn = Duration(milliseconds: widget.rewinding ? 380 : 2400);
+    if (go && (!_c.isAnimating || _c.duration != turn)) {
+      _c
+        ..duration = turn
+        ..repeat();
+    }
     if (!go && _c.isAnimating) _c.stop();
   }
 
@@ -70,8 +81,7 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context);
     final dot = Cassette._dot(widget.width);
-    // Written on paper, so the ink stays dark on every skin.
-    const pen = Color(0xFF23262B);
+    final pen = penOn(widget.label);
     return Semantics(
       label: 'Tape ${widget.title}, side ${widget.side}, ${widget.minutes} minutes',
       excludeSemantics: true,
@@ -85,7 +95,7 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
             ),
             Positioned.fill(
               child: RepaintBoundary(
-                child: CustomPaint(painter: _ReelPainter(skin, widget.wound.clamp(0, 1), dot, _c)),
+                child: CustomPaint(painter: _ReelPainter(skin, widget.wound.clamp(0, 1), dot, _c, widget.rewinding)),
               ),
             ),
             Positioned(
@@ -111,6 +121,12 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
   }
 }
 
+/// Ink for a label, dark or light, whichever can be read better.
+Color penOn(Color label) {
+  const dark = Color(0xFF0B0C0E), light = Color(0xFFFFFFFF);
+  return contrast(dark, label) >= contrast(light, label) ? dark : light;
+}
+
 class _BodyPainter extends CustomPainter {
   _BodyPainter(this.skin, this.label, this.dot);
   final Skin skin;
@@ -123,19 +139,17 @@ class _BodyPainter extends CustomPainter {
     final dark = skin.ink.computeLuminance() < skin.bg.computeLuminance();
     final edge = dark ? skin.ink : skin.tones[2];
     final body = dark ? skin.tones[2] : skin.tones[1];
-    const paper = Color(0xFFEDE8DA), rule = Color(0xFFB9B3A3);
+    final rule = mix(label, const Color(0xFF23262B), 0.35);
     b.box(0, 0, 92, 56, edge, cut: 2);
     b.box(1, 1, 90, 54, body, cut: 2);
     b.rect(3, 1, 86, 1, mix(body, const Color(0xFFFFFFFF), 0.25));
-    // Label: paper strip to write on, colour below.
+    // Label: a strip to write on, and the same colour below.
     b.box(6, 4, 80, 38, edge);
-    b.box(7, 5, 78, 36, paper);
-    b.box(7, 17, 78, 24, label);
-    b.rect(7, 17, 78, 2, label);
+    b.box(7, 5, 78, 36, label);
     b.rect(9, 14, 74, 1, rule);
     b.rect(7, 16, 78, 1, edge);
-    b.rect(7, 37, 78, 1, mix(label, const Color(0xFF23262B), 0.35));
-    b.rect(7, 39, 78, 1, mix(label, const Color(0xFF23262B), 0.35));
+    b.rect(7, 37, 78, 1, rule);
+    b.rect(7, 39, 78, 1, rule);
     // Head opening.
     b.rect(20, 46, 52, 9, edge);
     b.rect(18, 50, 56, 5, edge);
@@ -154,10 +168,11 @@ class _BodyPainter extends CustomPainter {
 }
 
 class _ReelPainter extends CustomPainter {
-  _ReelPainter(this.skin, this.wound, this.dot, this.turn) : super(repaint: turn);
+  _ReelPainter(this.skin, this.wound, this.dot, this.turn, this.back) : super(repaint: turn);
   final Skin skin;
   final double wound, dot;
   final Animation<double> turn;
+  final bool back;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -172,7 +187,7 @@ class _ReelPainter extends CustomPainter {
     double pack(double part) => math.sqrt(36 + part * (18 * 18 - 36));
     const cy = 27.5;
     // Twelve positions a turn keeps the reels stepping like the rest of the screen.
-    final a = (turn.value * 12).floor() / 12 * math.pi * 2;
+    final a = (turn.value * 12).floor() / 12 * math.pi * (back ? -2 : 2);
     for (final (cx, part) in [(31.5, 1 - wound), (60.5, wound)]) {
       b.disc(cx, cy, pack(part), tape);
       b.disc(cx, cy, 5.5, hub);
@@ -186,5 +201,5 @@ class _ReelPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ReelPainter o) => o.skin != skin || o.wound != wound || o.dot != dot;
+  bool shouldRepaint(_ReelPainter o) => o.skin != skin || o.wound != wound || o.dot != dot || o.back != back;
 }

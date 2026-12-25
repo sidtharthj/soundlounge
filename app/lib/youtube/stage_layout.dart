@@ -43,8 +43,11 @@ const stageMin = 200.0, stageFrame = 5.0;
 double _least(double shrink) => (stageMin / shrink).ceilToDouble() + 2 * stageFrame;
 
 /// The height the dot screen needs on Now playing for the smallest picture, in its own units.
-double stageLeastHeight({required double strip, required double shrink}) =>
-    strip + _least(shrink);
+double stageLeastHeight({required double strip, required double shrink}) {
+  final least = _least(shrink);
+  // Above 400 the screen enlarges its strip along with everything else.
+  return math.max(strip + least, least / (1 - strip / 400)).ceilToDouble();
+}
 
 /// Null when there is no room for a picture of the size YouTube asks for. Pure, so tests can check it.
 /// [scale] is how much the dot screen is enlarged, [strip] the height of the status strip in its units,

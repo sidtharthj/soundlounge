@@ -1,4 +1,4 @@
-/// The two displays on the right: the picture, and what comes next.
+/// The display on the right: the picture, and below it what comes next. Two parts behind one glass.
 library;
 
 import 'dart:math' as math;
@@ -13,48 +13,46 @@ import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import '../screens/app.dart';
-import '../screens/now_playing.dart' show openQueue, playingTape, tapeBefore;
+import '../screens/deck_view.dart' show LoadedCassette;
+import '../screens/now_playing.dart' show openQueue;
 import '../screens/queue.dart';
 import 'station.dart' show Derived;
 
 /// The cassette of a playing tape, or the cover. YouTube's own picture lies over this while there is one.
 class PictureDisplay extends StatelessWidget {
-  const PictureDisplay({super.key, required this.app});
+  const PictureDisplay({super.key, required this.app, this.joined = true});
   final App app;
+
+  /// Whether the next songs go on below it.
+  final bool joined;
 
   @override
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context);
     return DotPanel(
       scale: 1,
+      bottom: !joined,
       child: ListenableBuilder(
-        listenable: Listenable.merge([app.player.state, app.library]),
+        listenable: Listenable.merge([app.player.state, app.library, app.deck.motion, app.nav]),
         builder: (context, _) {
           final s = app.player.state.value, t = s.current;
           return LayoutBuilder(builder: (context, box) {
             final w = box.maxWidth, h = box.maxHeight;
-            if (t == null) return Center(child: PixelIcon(Glyph.tape, color: skin.tones[1], dot: (h / 16).floorToDouble()));
-            final on = playingTape(app.library, s);
-            if (on != null) {
+            final on = app.deck.loaded;
+            if (t == null && on == null) return Center(child: PixelIcon(Glyph.tape, color: skin.tones[1], dot: (h / 16).floorToDouble()));
+            // On Now playing the deck itself is on the main display, and the song's cover can be here.
+            if (on != null && (t == null || app.nav.top.name != 'now')) {
               final wide = Cassette.widthFor(math.min(w - 12, (h - 12) * 92 / 56));
               return Center(
                 child: _Wound(
                   app: app,
-                  part: () => (tapeBefore(on.tape, on.side, t) + app.player.position.value).inMilliseconds / on.tape.sideLength.inMilliseconds,
-                  builder: (wound) => Cassette(
-                    title: on.tape.title,
-                    label: tapeLabel(on.tape.labelColor),
-                    side: sideName(on.side),
-                    minutes: on.tape.minutes,
-                    width: wide,
-                    wound: wound,
-                    turning: s.status == PlayerStatus.playing,
-                  ),
+                  part: () => app.deck.wound,
+                  builder: (wound) => LoadedCassette(app: app, tape: on.tape, side: on.side, width: wide, wound: wound),
                 ),
               );
             }
             return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              DitheredArt(track: t, size: h, store: app.art, pixels: app.library.setting('pixelArt', true)),
+              DitheredArt(track: t!, size: math.min(w, h), store: app.art, pixels: app.library.setting('pixelArt', true)),
               if (w - h > 60) Expanded(child: Center(child: _number(skin, s))),
             ]);
           });
@@ -107,7 +105,10 @@ class _WoundState extends State<_Wound> {
 }
 
 class UpNextDisplay extends StatelessWidget {
-  const UpNextDisplay({super.key, required this.app, required this.scale});
+  const UpNextDisplay({super.key, required this.app, required this.scale, this.joined = true});
+
+  /// Whether it goes on below the picture.
+  final bool joined;
   final App app;
   final double scale;
 
@@ -118,6 +119,7 @@ class UpNextDisplay extends StatelessWidget {
     final row = math.max(48.0, text.scale(19) * 1.15 + text.scale(14.5) * 1.25 + 10).roundToDouble();
     return DotPanel(
       scale: scale,
+      top: !joined,
       child: ListenableBuilder(
         listenable: Listenable.merge([app.player.state, app.library]),
         builder: (context, _) {
@@ -167,7 +169,10 @@ class UpNextDisplay extends StatelessWidget {
         child: Container(
           height: height,
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 5),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: skin.ink, width: 2))),
+          decoration: BoxDecoration(
+              border: Border(
+                  top: joined ? BorderSide(color: skin.ink, width: 2) : BorderSide.none,
+                  bottom: BorderSide(color: skin.ink, width: 2))),
           child: Row(children: [
             Expanded(child: Text('Up next', style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
             if (s.queue.isNotEmpty) Text('${s.index + 1} of ${s.queue.length}', style: style),
@@ -186,8 +191,10 @@ class UpNextDisplay extends StatelessWidget {
             s.queue.isEmpty
                 ? 'The queue is empty. Songs you play line up here.'
                 : switch (s.loop) {
+                    LoopMode.all when app.deck.loaded != null => 'This is the last song. After it the tape rewinds and starts again.',
                     LoopMode.all => 'This is the last song. After it the queue starts again.',
                     LoopMode.one => 'This is the last song, and it repeats.',
+                    LoopMode.off when app.deck.loaded != null => 'This is the last song on this side.',
                     LoopMode.off => 'This is the last song. Hold the tuning knob on another one to add it.',
                   },
             style: readingText(skin.ink, size: 16),

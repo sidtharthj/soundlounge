@@ -52,7 +52,7 @@ class Stereo extends StatelessWidget {
           child: SkinScope(skin: skin.dark, child: StationDisplay(app: app, scale: l.stationScale)),
         ),
         Positioned.fromRect(rect: l.main, child: StereoScope(child: _MainDisplay(app: app, scale: l.mainScale))),
-        Positioned.fromRect(rect: l.next, child: UpNextDisplay(app: app, scale: l.nextScale)),
+        Positioned.fromRect(rect: l.next, child: UpNextDisplay(app: app, scale: l.nextScale, joined: l.joined)),
         Positioned.fromRect(rect: l.keys, child: _Deck(app: app, l: l)),
         Positioned.fromRect(
           rect: Rect.fromCenter(center: l.volume, width: knob.width, height: knob.height),
@@ -91,7 +91,7 @@ class Stereo extends StatelessWidget {
           ]),
         ),
         // Last, so that nothing can ever lie over it.
-        Positioned.fromRect(rect: l.picture, child: _Picture(app: app)),
+        Positioned.fromRect(rect: l.picture, child: _Picture(app: app, joined: l.joined)),
       ]);
     });
   }
@@ -120,8 +120,9 @@ class _MainDisplay extends StatelessWidget {
 }
 
 class _Picture extends StatelessWidget {
-  const _Picture({required this.app});
+  const _Picture({required this.app, required this.joined});
   final App app;
+  final bool joined;
   @override
   Widget build(BuildContext context) {
     final stage = app.youtube;
@@ -136,7 +137,7 @@ class _Picture extends StatelessWidget {
                 player: app.player,
                 nav: app.nav,
               )
-            : Padding(padding: const EdgeInsets.all(stageFrame), child: PictureDisplay(app: app)),
+            : PictureDisplay(app: app, joined: joined),
       ),
     );
   }
@@ -245,7 +246,7 @@ class _Deck extends StatelessWidget {
     final u = l.u, gap = 8 * u;
     final grow = MediaQuery.textScalerOf(context).scale(20) / 20;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.nav, app.player.state, app.library, app.player.sleepRemaining]),
+      listenable: Listenable.merge([app.nav, app.player.state, app.library, app.player.sleepRemaining, app.deck.motion]),
       builder: (context, _) {
         final entries = homeEntries(app), here = _where(app.nav, entries);
         // One size for a whole row. Short names where the keys are narrow.
@@ -284,13 +285,13 @@ class _Deck extends StatelessWidget {
               print: Print.shuffle,
               u: u,
               lit: s.shuffle,
-              onTap: () => app.attempt(() => app.player.setShuffle(!s.shuffle))),
+              onTap: app.toggleShuffle),
           FrontKey(
               label: 'Repeat',
               text: 'Repeat',
               size: signed,
               print: s.loop == LoopMode.one ? Print.repeatOne : Print.repeat,
-              state: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => 'All', LoopMode.one => 'This song' },
+              state: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => app.deck.loaded == null ? 'All' : 'This side', LoopMode.one => 'This song' },
               u: u,
               lit: s.loop != LoopMode.off,
               onTap: () => turnRepeat(app)),

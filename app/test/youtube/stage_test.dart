@@ -159,7 +159,7 @@ void main() {
   });
 
   testWidgets('it plays in every upright window from the smallest on, clear of the wheel', (t) async {
-    for (final size in const [Size(260, 400), Size(261, 408), Size(300, 480), Size(330, 620), Size(400, 390), Size(260, 1000)]) {
+    for (final size in const [Size(250, 336), Size(250, 400), Size(261, 408), Size(300, 480), Size(330, 620), Size(400, 390), Size(250, 1000)]) {
       final stage = FakeStage(), r = rig(stage);
       await show(t, r, size: size, dpr: 1.25);
       r.app.openNowPlaying();
@@ -170,7 +170,7 @@ void main() {
       expect(box.width > 199.99 && box.height > 199.99, isTrue, reason: '$size $box');
       expect(wheel.top, greaterThan(box.bottom), reason: '$size');
       expect(wheel.bottom, lessThan(size.height), reason: '$size');
-      expect(wheel.width, greaterThan(math.min(size.width * 0.5, size.height * 0.32)), reason: '$size');
+      expect(wheel.width, greaterThan(math.min(size.width * 0.5, size.height * (size.height < 400 ? 0.24 : 0.32))), reason: '$size');
       // The title is still there, and a notice takes its place rather than the picture's.
       expect(find.textContaining('Paper lanterns'), findsWidgets, reason: '$size');
       r.app.nav.say('Said');
@@ -183,7 +183,7 @@ void main() {
       await settle(t);
       final full = t.getRect(find.byType(ClickWheel));
       expect(full.width, greaterThanOrEqualTo(wheel.width), reason: '$size');
-      if (size.width < 300 && size.height < 500) expect(full.width, greaterThan(size.width * 0.58), reason: '$size');
+      if (size.width < 300 && size.height < 500) expect(full.width, greaterThan(math.min(size.width * 0.58, size.height * 0.38)), reason: '$size');
       expect(t.takeException(), isNull, reason: '$size');
       await t.pumpWidget(const SizedBox());
     }

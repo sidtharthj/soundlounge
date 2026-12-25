@@ -12,7 +12,7 @@ namespace {
 
 // Logical pixels. The shorter side may shrink to kShort, the longer to kLong.
 // Any smaller, and an upright device has no room for YouTube's picture.
-constexpr double kShort = 260, kLong = 400;
+constexpr double kShort = 250, kLong = 336;
 constexpr double kGrip = 5;
 
 // FlutterWindow has 1 and 2.
@@ -77,7 +77,7 @@ RECT DeviceFrame::StartBounds(int width, int height) {
   const double quarter = std::min((work.bottom - work.top) / 2.0 / (height * scale),
                                   (work.right - work.left) / 2.0 / (width * scale));
   const double fit = std::min(1.0, std::max(quarter, kLong / height));
-  const LONG w = std::lround(width * scale * fit), h = std::lround(height * scale * fit);
+  const LONG w = std::lround(std::max(width * fit, kShort) * scale), h = std::lround(height * scale * fit);
   const LONG x = (work.left + work.right - w) / 2, y = (work.top + work.bottom - h) / 2;
   return {x, y, x + w, y + h};
 }

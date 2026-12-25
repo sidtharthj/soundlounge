@@ -146,6 +146,10 @@ void main() {
     await t.tap(find.text('Add to queue'));
     await settle(t);
     expect(r.player.state.value.queue, [songs[0]]);
+    expect(title(r), 'Song options', reason: 'only the user goes back');
+    await t.scrollUntilVisible(find.text('Back'), 80, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Back'));
+    await settle(t);
     expect(title(r), 'Liked songs');
   });
 
@@ -192,7 +196,7 @@ void main() {
     await t.enterText(find.byType(EditableText), 'Test tape');
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
-    await t.drag(find.text('Label'), const Offset(0, -200));
+    await t.drag(find.text('Color'), const Offset(0, -200));
     await t.tap(find.text('Make tape'));
     await settle(t);
     await settle(t);
@@ -311,7 +315,7 @@ void main() {
     await show(t, r);
     unawaited(r.app.nav.push('Settings', (_) => const SettingsScreen()));
     await settle(t);
-    await t.tap(find.text('Colour'));
+    await t.tap(find.text('Color'));
     await settle(t);
     r.app.input.step(2);
     await settle(t);

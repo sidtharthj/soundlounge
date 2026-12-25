@@ -1,15 +1,28 @@
 # SoundLounge Pocket: summary
-Last updated: 25 Dec 2026. Version 2.3.0.
+Last updated: 25 Dec 2026. Version 2.4.0.
 
 ## Where things are
 - The app is in `app/`. It replaced SoundLounge 1.x, which stays in the git history up to `3ab709c`.
 - Installers land in `packaging/out/` (not in git). The Mac app is built by GitHub: `.github/workflows/mac.yml`.
 - Product idea and rules: `docs/PRODUCT.md`. Design: `docs/DESIGN.md`.
 
+## New in 2.4
+- **The cassette deck** (`lib/screens/deck.dart`, drawn by `deck_view.dart`). Playing a tape puts it in the deck: it slides in, the door
+  shuts, the reels wind while it plays. Side swap and rewind are on Now playing, on the stereo beside the deck, and next to a video.
+  With repeat on, the player waits while the tape rewinds (`Player.beforeRepeat`). A tape is never shuffled.
+- The deck's four sounds are made by `app/assets/make_tape.py`; nothing is recorded. **Settings > Tape sounds** turns them off.
+- YouTube's picture makes way for the deck while the tape is handled and once a side has ended. Nothing plays then.
+- **Search while typing:** five songs, 0.45 s after the last letter. After YouTube refuses one, it waits until the user presses Enter.
+- **Back** is in the title strip of every page and the last row of every list. Choosing something no longer leaves the page.
+- Stereo: the station and the pages each have a screen of their own; picture and next songs share one.
+- The tape's color covers the whole label. The themes Black and silver and Blue and white are now Tuxedo and Sailor.
+- The smallest window is 250x336, so that the player starts within a quarter of a 1024x768 screen as well.
+- Gradle 9.9.4, Android plugin 9.5.3, Kotlin 2.5.0, and newer steps for GitHub's build.
+
 ## New in 2.3
 - **The stereo.** Filling the screen of a computer, the pocket player becomes a hi-fi receiver: tuning dial, two knobs, keys for
   every page, the queue in view, and the picture always top right. F11 or the middle window button switches; it always starts small.
-- Two colours: Black and silver, Blue and white. + and - change the volume.
+- Two new colors, now called Tuxedo and Sailor. + and - change the volume.
 - **Security round**, described in `SECURITY.md`: signing out is checked, backups hold no file paths, files that are really
   lists of addresses are refused, addresses in tapes and backups are rebuilt, tighter rules for the web view, Android, the
   installer, the Windows program itself and GitHub's build.
@@ -31,6 +44,12 @@ Last updated: 25 Dec 2026. Version 2.3.0.
 - `lib/youtube/`: the official IFrame player in a web view. It pauses when it is hidden or smaller than 200x200 pixels.
 - `lib/stereo/`: the full-screen face. `lib/screens/device_app.dart` chooses between it and `lib/device/device_shell.dart`.
 - `lib/desktop/`: window and tray. `lib/screens/account.dart`: signing in.
+
+## Good to know about YouTube
+- Songs play in YouTube's own small player. It has to stay visible, so they pause when the app is hidden or minimised.
+- YouTube's adverts stay, unless the account signed in is free of them. Songs cannot be downloaded.
+- Signing in happens on Google's page, on Windows in a browser window beside the app. SoundLounge never sees the password.
+- The user's own files also play in the background, on Windows and Mac from the tray or menu bar.
 
 ## Decisions
 - YouTube songs are never downloaded and their sound is never extracted.
@@ -80,4 +99,8 @@ Last updated: 25 Dec 2026. Version 2.3.0.
 - A build contains the path of its folder. For a release, build a clean copy (`git archive`) in a folder that names nobody, for
   example through a `subst` drive. Android then needs `kotlin.incremental=false` in the copy's `gradle.properties`.
 - Memory was tight on the first computer: run one build or the emulator at a time.
+- Gradle's download can time out when one of GitHub's servers is unreachable. Fetching the zip into its folder under
+  `~/.gradle/wrapper/dists` with curl helps; Gradle checks it.
+- `app/tool/player_check.dart` plays files, a tape with all its moves and a YouTube song in the real app, and says what happened.
+- The README's pictures: `flutter test test/stereo/store_shots_test.dart`, then `python packaging/pictures.py`.
 - `app/tool/youtube_check.dart` plays 20 well-known songs silently to see whether YouTube's player still works.

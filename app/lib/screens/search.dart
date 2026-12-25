@@ -34,10 +34,62 @@ class _SearchScreenState extends State<SearchScreen> {
   Object? _error;
   int _run = 0;
 
+  /// Results while typing: the first few, some moments after the last letter.
+  static const _live = 5, _leastLetters = 2, _pause = Duration(milliseconds: 450);
+  Timer? _typing;
+  String _typed = '';
+  bool _looking = false;
+
+  /// What [_found] are the first few results for. Null when they are all there is, or there are none.
+  String? _preview;
+
+  /// YouTube turned one down. It is then left alone until the user asks.
+  bool _refused = false;
+
   @override
   void initState() {
     super.initState();
+    _text.addListener(_onTyped);
     WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus.requestFocus() : null);
+  }
+
+  void _onTyped() {
+    final q = _text.text.trim();
+    if (q == _typed) return;
+    _typed = q;
+    _typing?.cancel();
+    // Whatever is still on its way is for something else.
+    _run++;
+    final short = q.length < _leastLetters || _looksLikeLink(q);
+    setState(() {
+      _error = null;
+      _looking = !short && !_refused;
+      if (_asked != null && _found == null) _asked = null;
+      if (short) _asked = _found = _preview = null;
+    });
+    if (_looking) _typing = Timer(_pause, () => _peek(q));
+  }
+
+  Future<void> _peek(String q) async {
+    final app = AppScope.of(context), run = ++_run;
+    try {
+      final found = await app.music.search(q, limit: _live);
+      if (!mounted || run != _run) return;
+      setState(() {
+        _looking = false;
+        _asked = _preview = q;
+        _found = found.take(_live).toList();
+      });
+    } catch (e) {
+      if (!mounted || run != _run) return;
+      debugPrint('Search while typing: $e');
+      // Not worth a message in the middle of a word. Pressing Enter says what is wrong.
+      setState(() {
+        _looking = false;
+        _refused = e is AppFailure && e.kind != FailureKind.offline;
+        _asked = _found = _preview = null;
+      });
+    }
   }
 
   Future<void> _search([String? _]) async {
@@ -47,16 +99,19 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (_looksLikeLink(q)) return _openLink(q);
+    _typing?.cancel();
     final run = ++_run;
     _focus.unfocus();
     setState(() {
       _asked = q;
-      _found = null;
+      _found = _preview = null;
+      _looking = false;
       _error = null;
     });
     try {
       final found = await app.music.search(q);
       if (!mounted || run != _run) return;
+      _refused = false;
       setState(() => _found = found);
       if (found.isNotEmpty) _remember(app, q);
     } catch (e) {
@@ -111,6 +166,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    _typing?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -137,6 +193,10 @@ class _SearchScreenState extends State<SearchScreen> {
         } else if (waiting) {
           message = MessagePanel(busy: true, title: 'Searching', text: 'Looking for $_asked on YouTube.');
           rows = const [];
+        } else if (found == null && _typed.length >= _leastLetters && !_looksLikeLink(_typed)) {
+          rows = [
+            WheelRow(_looking ? 'Looking on YouTube' : 'Search for $_typed', glyph: Glyph.search, quiet: _looking, onSelect: _search),
+          ];
         } else if (found == null) {
           final recent = _recent(app);
           rows = [
@@ -149,6 +209,8 @@ class _SearchScreenState extends State<SearchScreen> {
               WheelRow('Forget these searches',
                   onSelect: () => app.attempt(() => app.library.setSetting('searches', '[]'), done: 'Forgotten.')),
           ];
+        } else if (found.isEmpty && _preview != null) {
+          rows = [WheelRow('Nothing yet, search anyway', glyph: Glyph.search, onSelect: _search)];
         } else if (found.isEmpty) {
           message = MessagePanel(
             glyph: Glyph.search,
@@ -161,8 +223,12 @@ class _SearchScreenState extends State<SearchScreen> {
             for (var i = 0; i < found.length; i++)
               trackRow(app, found[i],
                   onSelect: to == null
-                      ? () => app.play(found, i, label: 'Search: $_asked')
+                      ? () {
+                          if (_preview case final q?) _remember(app, q);
+                          app.play(found, i, label: 'Search: $_asked');
+                        }
                       : () => app.addToTape(to, found[i])),
+            if (_preview != null) WheelRow('All results', glyph: Glyph.search, chevron: true, onSelect: _search),
           ];
         }
         return WheelList(

@@ -188,7 +188,7 @@ class FakePlayer implements Player {
   final ValueNotifier<Duration?> sleepRemaining = ValueNotifier(null);
   final List<String> calls = [];
 
-  void put({List<Track>? queue, int? index, PlayerStatus? status, LoopMode? loop, bool? shuffle, double? volume, String? label, AppFailure? failure}) {
+  void put({List<Track>? queue, int? index, PlayerStatus? status, LoopMode? loop, bool? shuffle, double? volume, String? label, AppFailure? failure, bool ended = false}) {
     final s = state.value;
     state.value = PlayerSnapshot(
       queue: queue ?? s.queue,
@@ -199,6 +199,7 @@ class FakePlayer implements Player {
       volume: volume ?? s.volume,
       sourceLabel: label ?? s.sourceLabel,
       failure: failure,
+      ended: ended,
     );
     duration.value = state.value.current?.duration ?? Duration.zero;
   }
@@ -236,6 +237,8 @@ class FakePlayer implements Player {
   Future<void> setLoop(LoopMode m) async => put(loop: m);
   @override
   Future<void> setShuffle(bool on) async => put(shuffle: on);
+  @override
+  Future<void>? Function()? beforeRepeat;
   @override
   void setSleepTimer(Duration? d) => sleepRemaining.value = d;
   @override

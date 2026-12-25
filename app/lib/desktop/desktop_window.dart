@@ -48,7 +48,7 @@ Rect? placeOnScreens(String saved, List<Rect> screens) {
   final all = screens.reduce((a, b) => a.expandToInclude(b));
   if (r.width > all.width || r.height > all.height) {
     final fit = min(all.width / r.width, all.height / r.height);
-    final size = Size(max(r.width * fit, 260), max(r.height * fit, 400));
+    final size = Size(max(r.width * fit, 250), max(r.height * fit, 336));
     r = Offset(all.left + (all.width - size.width) / 2, all.top) & size;
   }
   // Enough has to show to get hold of it.

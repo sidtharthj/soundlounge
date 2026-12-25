@@ -103,10 +103,10 @@ class StereoLayout {
 
     final stationScale = math.max(u, 0.8);
     final stationH = stationHeight(text) * stationScale;
-    final station = Rect.fromLTWH(dial.left + rim, dial.top + rim, dial.width - 2 * rim, stationH);
-    final main = Rect.fromLTRB(station.left, station.bottom + rim * 0.8, station.right, dial.bottom - rim);
-    final picBezel = Rect.fromLTWH(column.left, column.top, pic.width, pic.height);
-    final nextBezel = Rect.fromLTRB(column.left, picBezel.bottom + gap, column.right, column.bottom);
+    final stationBezel = Rect.fromLTWH(dial.left, dial.top, dial.width, stationH + 2 * rim);
+    final mainBezel = Rect.fromLTRB(dial.left, stationBezel.bottom + (h < 700 ? gap * 0.5 : gap), dial.right, dial.bottom);
+    // The picture and the next songs share one screen.
+    final glass = column.deflate(rim), split = glass.top + pic.height - 2 * rim;
 
     final knob = deckH * 0.71, side = math.max(knob * 1.5, (deck.width - 1120 * u) / 2);
     final cy = deck.top + deckH * 0.475;
@@ -116,11 +116,11 @@ class StereoLayout {
       u: u,
       lip: lip,
       rim: rim,
-      station: station,
-      main: main,
-      picture: picBezel.deflate(rim),
-      next: nextBezel.deflate(rim),
-      bezels: [dial, picBezel, nextBezel],
+      station: stationBezel.deflate(rim),
+      main: mainBezel.deflate(rim),
+      picture: Rect.fromLTRB(glass.left, glass.top, glass.right, split),
+      next: Rect.fromLTRB(glass.left, split, glass.right, glass.bottom),
+      bezels: [stationBezel, mainBezel, column],
       grilles: [
         Rect.fromLTRB(m, top, m + cheek, bottom),
         Rect.fromLTRB(w - m - cheek, top, w - m, bottom),
@@ -184,6 +184,9 @@ class StereoLayout {
   }
 
   bool get tall => presetRows > 1;
+
+  /// Whether the next songs are right below the picture, behind the same glass.
+  bool get joined => (next.top - picture.bottom).abs() < 0.01 && (next.left - picture.left).abs() < 0.01;
 
   @override
   bool operator ==(Object other) => other is StereoLayout && other.size == size && other.grow == grow;
