@@ -14,6 +14,8 @@ import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/feedback.dart';
 import '../device/wheel_input.dart';
+import '../spotify/spotify_link.dart';
+import '../youtube/youtube_stage.dart';
 import 'home.dart';
 import 'now_playing.dart';
 import 'search.dart';
@@ -54,6 +56,8 @@ class App {
     required this.system,
     required this.art,
     required this.canDownload,
+    this.spotify,
+    this.youtube,
     WheelFeedback? feedback,
   }) {
     nav = DeviceNav('Home', (_) => const HomeScreen());
@@ -72,6 +76,10 @@ class App {
   final SystemPort system;
   final ArtStore art;
   final Future<bool> Function(MusicSource source, String trackId) canDownload;
+
+  /// Null where they are not available, as in most tests.
+  final SpotifyLink? spotify;
+  final YouTubeStage? youtube;
   late final DeviceNav nav;
   late final WheelInput input;
   late final WheelFeedback feedback;
@@ -95,7 +103,7 @@ class App {
     if (nav.top.name != 'now') nav.say(f.message);
   }
 
-  bool get youtubeOn => library.setting('youtube', false);
+  bool get youtubeOn => library.setting('youtube', true);
   bool allowed(Track t) => t.source != 'youtube' || youtubeOn;
 
   /// Sources that can be searched.
@@ -124,13 +132,24 @@ class App {
     }
   }
 
+  /// Adds to the queue, or says why the song cannot join it.
+  Future<void> enqueue(Track t, {required bool next}) async {
+    final now = player.state.value.current;
+    if (!allowed(t)) return nav.say('YouTube is switched off. Turn it on in settings to play this.');
+    if (now != null && !mayShareList(now, t)) {
+      return nav.say('Spotify songs can only be queued with other Spotify songs.');
+    }
+    await attempt(() => next ? player.playNext(t) : player.addToQueue(t),
+        done: next ? 'Playing next.' : 'Added to the queue.');
+  }
+
   void play(List<Track> tracks, int start, {String? label}) {
     final chosen = tracks[start];
     if (!allowed(chosen)) {
       nav.say('YouTube is switched off. Turn it on in settings to play this.');
       return;
     }
-    final list = tracks.where(allowed).toList();
+    final list = tracks.where((t) => allowed(t) && mayShareList(t, chosen)).toList();
     unawaited(attempt(() => player.playAll(list, start: list.indexOf(chosen), label: label)));
     openNowPlaying();
   }

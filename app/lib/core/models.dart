@@ -56,6 +56,21 @@ class Track {
   int get hashCode => id.hashCode;
 }
 
+/// Spotify does not allow its songs to be mixed with other services' in one list or queue.
+bool mayShareList(Track a, Track b) => (a.source == 'spotify') == (b.source == 'spotify');
+
+/// An ordinary playlist: any number of songs, no limits.
+class Playlist {
+  const Playlist({required this.id, required this.title, required this.createdAt, this.tracks = const []});
+  final String id;
+  final String title;
+  final DateTime createdAt;
+  final List<Track> tracks;
+  Duration get length => tracks.fold(Duration.zero, (t, x) => t + x.duration);
+  Playlist copyWith({String? title, List<Track>? tracks}) =>
+      Playlist(id: id, createdAt: createdAt, title: title ?? this.title, tracks: tracks ?? this.tracks);
+}
+
 enum TapeSide { a, b }
 
 /// A mixtape: fixed length, two sides, each side holds half the tape.

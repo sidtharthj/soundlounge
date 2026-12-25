@@ -74,7 +74,8 @@ class MediaSessionHandler extends BaseAudioHandler {
     if (player == null) return;
     final s = player.state.value;
     final track = s.current;
-    if (track == null) return _release();
+    // Spotify shows its own controls, and YouTube may not play in the background, so ours would mislead.
+    if (track == null || DevicePlayer.remoteSources.contains(track.source)) return _release();
 
     final on = _isOn(s.status);
     if (on) {

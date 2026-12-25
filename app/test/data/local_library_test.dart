@@ -306,6 +306,104 @@ void main() {
     });
   });
 
+  group('playlists', () {
+    test('newest first, renamed, reordered, deleted, and there after reopening', () async {
+      var l = await open();
+      var calls = 0;
+      l.addListener(() => calls++);
+      final a = await l.createPlaylist(' Für 🎧 ', tracks: [track('audius:1'), track('file:x'), track('audius:1')]);
+      final b = await l.createPlaylist('  ');
+      final c = await l.createPlaylist('C');
+      expect(l.playlists.map((p) => p.title), ['C', 'Untitled playlist', 'Für 🎧']);
+      expect(a.tracks.map((t) => t.id), ['audius:1', 'file:x'], reason: 'each song once');
+      await l.savePlaylist(a.copyWith(title: 'A', tracks: a.tracks.reversed.toList()));
+      await l.deletePlaylist(b.id);
+      await l.deletePlaylist('gone');
+      expect(calls, 5);
+      await l.close();
+      l = await open();
+      expect(l.playlists.map((p) => p.id), [c.id, a.id]);
+      final back = l.playlist(a.id)!;
+      expect((back.title, back.createdAt, back.tracks.map((t) => t.id).join(' ')), ('A', a.createdAt, 'file:x audius:1'));
+      expect(l.playlist(b.id), isNull);
+    });
+
+    test('takes any number of songs, each once', () async {
+      final l = await open();
+      final p = await l.createPlaylist('Long');
+      final added = await Future.wait([
+        for (var i = 0; i < 1000; i++) l.addToPlaylist(p.id, track('audius:${i % 500}', seconds: 9000)),
+      ]);
+      expect(added.where((x) => x), hasLength(500));
+      expect(l.playlist(p.id)!.tracks, hasLength(500));
+      expect(l.playlist(p.id)!.tracks.last.id, 'audius:499');
+    });
+
+    test('lists handed in or out cannot change it from outside', () async {
+      final l = await open();
+      final mine = [track('audius:1')];
+      final p = await l.createPlaylist('P', tracks: mine);
+      mine.add(track('audius:2'));
+      expect(l.playlist(p.id)!.tracks, hasLength(1));
+      expect(() => l.playlist(p.id)!.tracks.clear(), throwsUnsupportedError);
+      expect(() => l.playlists.clear(), throwsUnsupportedError);
+    });
+
+    test('one that is gone is not brought back by a late change', () async {
+      final l = await open();
+      final p = await l.createPlaylist('P');
+      await l.deletePlaylist(p.id);
+      await expectLater(l.savePlaylist(p), failure(FailureKind.storage));
+      await expectLater(l.addToPlaylist(p.id, track('audius:1')), failure(FailureKind.storage));
+      expect(l.playlists, isEmpty);
+    });
+
+    test('a corrupt file falls back to its backup', () async {
+      var l = await open();
+      final p = await l.createPlaylist('P');
+      await l.addToPlaylist(p.id, track('audius:1'));
+      await l.close();
+      doc('playlists.json').writeAsStringSync('{"version":1,"items":[garb');
+      l = await open();
+      expect(l.playlists.single.title, 'P');
+      expect(names().where((n) => n.startsWith('playlists.corrupt-')), hasLength(1));
+    });
+  });
+
+  test('Spotify songs are kept out of everything that lasts', () async {
+    final l = await open();
+    final s = track('spotify:1'), own = track('audius:1');
+    final p = await l.createPlaylist('P', tracks: [own]);
+    final m = await l.createMixtape(title: 'M');
+    for (final act in <Future<Object?> Function()>[
+      () => l.toggleLike(s),
+      () => l.addRecent(s),
+      () => l.createPlaylist('Q', tracks: [own, s]),
+      () => l.addToPlaylist(p.id, s),
+      () => l.savePlaylist(p.copyWith(tracks: [s])),
+      () => l.saveMixtape(m.copyWith(sideA: [s])),
+    ]) {
+      await expectLater(act(), failure(FailureKind.storage));
+    }
+    expect(await l.addToMixtape(m.id, TapeSide.a, s), isFalse);
+    expect(l.whyNotOnTape(m.id, TapeSide.a, s), contains('Spotify'));
+    final before = l.exportBackup();
+    expect(before, isNot(contains('spotify')));
+    for (final part in ['liked', 'recent']) {
+      final j = jsonDecode(before) as Map<String, dynamic>;
+      (j[part] as List).add(s.toJson());
+      await expectLater(l.importBackup(jsonEncode(j)), failure(FailureKind.badLink));
+    }
+    final j = jsonDecode(before) as Map<String, dynamic>;
+    (j['playlists'][0]['tracks'] as List).add(s.toJson());
+    await expectLater(l.importBackup(jsonEncode(j)), failure(FailureKind.badLink));
+    await l.flush();
+    expect(l.exportBackup(), before);
+    for (final f in dir.listSync().whereType<File>()) {
+      expect(f.readAsStringSync(), isNot(contains('spotify')), reason: f.path);
+    }
+  });
+
   group('own files', () {
     File song(String name, [String text = 'not really music']) =>
         File(p.join(root.path, 'music', name))
@@ -359,12 +457,13 @@ void main() {
       final id = l.files.single.id;
       await l.toggleLike(l.files.single);
       await l.addRecent(l.files.single);
+      await l.createPlaylist('P', tracks: l.files);
       final m = await l.createMixtape(title: 'Mix');
       expect(await l.addToMixtape(m.id, TapeSide.a, l.files.single), isFalse);
       await l.updateFileDuration(id, const Duration(minutes: 3));
       expect(await l.addToMixtape(m.id, TapeSide.a, l.files.single), isTrue);
       await l.updateFileDuration(id, const Duration(minutes: 4));
-      for (final t in [l.files.single, l.liked.single, l.recent.single, l.mixtape(m.id)!.sideA.single]) {
+      for (final t in [l.files.single, l.liked.single, l.recent.single, l.playlists.single.tracks.single, l.mixtape(m.id)!.sideA.single]) {
         expect(t.duration, const Duration(minutes: 4));
       }
       await l.updateFileDuration(id, const Duration(minutes: 31));
@@ -504,6 +603,37 @@ void main() {
       await until(() => l.downloaded.length == 3);
     });
 
+    test('closing at the very moment a download finishes keeps it', () async {
+      for (var i = 0; i < 10; i++) {
+        final id = 'audius:$i';
+        var l = await open();
+        await l.startDownload(track(id));
+        while (status(l, id) != DownloadStatus.done) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        await l.close();
+        final asked = audius.started.length;
+        l = await open();
+        expect(status(l, id), DownloadStatus.done);
+        expect(l.localPath(id), isNotNull);
+        await l.close();
+        expect(audius.started, hasLength(asked), reason: 'not fetched again');
+      }
+    });
+
+    test('removing at the very moment a download finishes leaves no file', () async {
+      final l = await open();
+      for (var i = 0; i < 10; i++) {
+        final id = 'audius:$i';
+        await l.startDownload(track(id));
+        while (status(l, id) != DownloadStatus.done) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        await l.removeDownload(id);
+        expect(names('audio'), isEmpty);
+      }
+    });
+
     test('leftovers of a crash are cleaned up, other files are not', () async {
       var l = await open();
       await l.startDownload(track('audius:1'));
@@ -596,6 +726,7 @@ void main() {
       await l.addRecent(track('youtube:2'));
       final m = await l.createMixtape(title: 'Mix');
       await l.addToMixtape(m.id, TapeSide.b, track('audius:1'));
+      await l.createPlaylist('List', tracks: [track('audius:1'), track('youtube:2')]);
       await l.setSetting('skin', 2);
       final json = l.exportBackup();
       await l.close();
@@ -626,6 +757,21 @@ void main() {
       expect(l.mixtapes.single.title, 'Renamed');
     });
 
+    test('playlists merge, and a backup from before there were any still loads', () async {
+      final json = await sample();
+      final l = await open();
+      final mine = await l.createPlaylist('Mine');
+      await l.importBackup(json);
+      expect(l.playlists.map((p) => p.title), ['Mine', 'List']);
+      await l.savePlaylist(l.playlists.last.copyWith(title: 'Renamed', tracks: const []));
+      await l.importBackup(json);
+      expect(l.playlists.map((p) => (p.title, p.tracks.length)), [('Mine', 0), ('Renamed', 0)]);
+      final old = jsonDecode(json) as Map<String, dynamic>..remove('playlists');
+      await l.importBackup(jsonEncode(old));
+      expect(l.playlists.first.id, mine.id);
+      expect(l.playlists, hasLength(2));
+    });
+
     test('one invalid part means nothing is imported', () async {
       final json = await sample();
       final l = await open();
@@ -637,6 +783,9 @@ void main() {
         (j) => (j['liked'] as List).add({'id': 'audius:3'}),
         (j) => j['mixtapes'][0]['b'][0]['ms'] = 1800001,
         (j) => j['settings']['x'] = [1],
+        (j) => j['playlists'] = 'none',
+        (j) => j['playlists'][0]['id'] = '',
+        (j) => (j['playlists'][0]['tracks'] as List).add({'id': 'audius:3'}),
       ];
       for (final edit in edits) {
         final j = jsonDecode(json) as Map<String, dynamic>;
@@ -646,7 +795,7 @@ void main() {
       for (final text in ['', '[]', 'null', '{"app":']) {
         await expectLater(l.importBackup(text), failure(FailureKind.badLink));
       }
-      expect([l.liked, l.recent, l.mixtapes], everyElement(isEmpty));
+      expect([l.liked, l.recent, l.playlists, l.mixtapes], everyElement(isEmpty));
       expect(names(), before);
     });
 

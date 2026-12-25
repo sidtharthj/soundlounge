@@ -11,8 +11,9 @@ import '../core/models.dart';
 import 'source_base.dart';
 import 'source_http.dart';
 
-/// YouTube, through youtube_explode_dart as published. When YouTube refuses, that is the answer:
-/// see [YouTubeGuard], which can only stop requests and never changes how one is made.
+/// Finds YouTube songs, through youtube_explode_dart as published. They play in YouTube's own player,
+/// never here. When YouTube refuses to search, that is the answer: see [YouTubeGuard], which can only
+/// stop requests and never changes how one is made.
 class YouTubeSource implements MusicSource, LinkOwner {
   YouTubeSource({http.Client? client})
       : _client = client ?? http.Client(),
@@ -85,34 +86,12 @@ class YouTubeSource implements MusicSource, LinkOwner {
         return _tracks(found ?? const <Video>[]).where((t) => t.id != seed.id).toList();
       });
 
-  @override
-  Future<AudioStreamRef> resolveAudio(String trackId) => _run((yt) async {
-        final manifest = await yt.videos.streams.getManifest(_videoId(trackId));
-        final audio = manifest.audioOnly.where((s) => s.fragments.isEmpty && s.codec.type == 'audio').toList();
-        // Dubbed videos carry several languages; keep the original one when it is marked.
-        final original = audio.where((s) => s.audioTrack?.audioIsDefault ?? true).toList();
-        final choices = original.isEmpty ? audio : original;
-        if (choices.isEmpty) {
-          throw const AppFailure(FailureKind.unavailable, 'This song is not available as audio only.');
-        }
-        // AAC plays on every platform; Opus in WebM does not play on macOS.
-        int score(AudioOnlyStreamInfo s) =>
-            s.bitrate.bitsPerSecond + (s.codec.subtype == 'mp4' ? 1000000000 : 0);
-        final best = choices.reduce((a, b) => score(b) > score(a) ? b : a);
-        return AudioStreamRef(
-          url: best.url,
-          mimeType: requireAudio(best.codec.mimeType),
-          contentLength: best.size.totalBytes,
-          bitrate: best.bitrate.bitsPerSecond,
-        );
-      });
+  static const _ownPlayer = AppFailure(FailureKind.unavailable, 'YouTube songs only play in YouTube\'s own player.');
 
   @override
-  Stream<List<int>> readAudio(AudioStreamRef ref, {int start = 0, int? end}) =>
-      // The package's own client, so that the request looks the way the package makes it.
-      SourceHttp(name, client: YoutubeHttpClient(YouTubeGuard(_client)))
-          .readAudio(ref.url, start: start, end: end, headers: ref.headers)
-          .handleError((Object e) => throw e is _Refused ? e.failure : e);
+  Future<AudioStreamRef> resolveAudio(String trackId) async => throw _ownPlayer;
+  @override
+  Stream<List<int>> readAudio(AudioStreamRef ref, {int start = 0, int? end}) => Stream.error(_ownPlayer);
 
   @override
   void close() {
@@ -172,22 +151,19 @@ class YouTubeSource implements MusicSource, LinkOwner {
 
 /// Sits under the YouTube package and makes a refusal final.
 ///
-/// Left alone, the package answers a sign-in, 403 or 429 reply by trying again up to five times
-/// and then asking as a different client. This app must not do that, so the first refusal is
-/// remembered and every later request of the same call is stopped before it leaves the device.
-/// It also removes video formats from the player reply, so no video address is ever contacted
-/// (the package checks the first address in the list, whatever it is).
+/// Left alone, the package answers a 403 or 429 reply by trying again up to five times. This app must
+/// not do that, so the first refusal is remembered and every later request of the same call is stopped
+/// before it leaves the device.
 class YouTubeGuard extends http.BaseClient {
   YouTubeGuard(this._inner);
 
   final http.Client _inner;
-  String? _playerClient;
 
   AppFailure? get refusal => _refusal;
   AppFailure? _refusal;
 
   static const _check =
-      AppFailure(FailureKind.needsVerification, 'YouTube wants a sign-in or robot check, so this cannot play here.');
+      AppFailure(FailureKind.needsVerification, 'YouTube wants a sign-in or robot check first, so it did not answer.');
 
   /// Thrown as an Error because the package retries every Exception.
   Never _refuse(AppFailure failure) {
@@ -198,14 +174,6 @@ class YouTubeGuard extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (_refusal case final f?) _refuse(f);
-    final isPlayer = request.url.path.endsWith('/youtubei/v1/player');
-    if (isPlayer && request is http.Request) {
-      final client = RegExp(r'"clientName"\s*:\s*"(\w+)"').firstMatch(request.body)?.group(1);
-      _playerClient ??= client;
-      if (client != _playerClient) {
-        _refuse(const AppFailure(FailureKind.unavailable, 'YouTube did not provide this song.'));
-      }
-    }
     final r = await _inner.send(request);
     final landed = r is http.BaseResponseWithUrl ? (r as http.BaseResponseWithUrl).url : request.url;
     if (landed.path.startsWith('/sorry/') ||
@@ -214,44 +182,11 @@ class YouTubeGuard extends http.BaseClient {
       _refuse(_check);
     }
     if (const {401, 403, 429}.contains(r.statusCode)) _refuse(SourceHttp.statusFailure('YouTube', r.statusCode));
-    if (r.statusCode != 200) return r;
-    if (isPlayer) return _copy(r, _audioOnly(await r.stream.toBytes()));
-    if (request.url.path == '/watch') {
-      final bytes = await r.stream.toBytes();
-      final page = utf8.decode(bytes, allowMalformed: true);
-      if (RegExp(r'"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"LOGIN_REQUIRED"').hasMatch(page)) _refuse(_check);
-      return _copy(r, bytes);
-    }
-    return r;
-  }
-
-  List<int> _audioOnly(List<int> bytes) {
-    final Object? json;
-    try {
-      json = jsonDecode(utf8.decode(bytes));
-    } on FormatException {
-      _refuse(const AppFailure(FailureKind.unknown, 'YouTube sent an answer this app could not read.'));
-    }
-    final status = json is Map ? json['playabilityStatus'] : null;
-    final code = status is Map ? status['status'] : null;
-    if (json is! Map || code != 'OK') {
-      final reason = status is Map ? '${status['reason']}' : '';
-      if ('$code'.contains('LOGIN') || '$code'.contains('AGE_') || reason.contains('Sign in')) _refuse(_check);
-      _refuse(AppFailure(FailureKind.unavailable, 'YouTube does not offer this song.', '$code $reason'));
-    }
-    final data = json['streamingData'];
-    final audio = data is Map
-        ? objectsIn(data['adaptiveFormats']).where((f) => '${f['mimeType']}'.startsWith('audio/')).toList()
-        : const <Map<String, Object?>>[];
-    if (audio.isEmpty) {
-      _refuse(const AppFailure(FailureKind.unavailable, 'This song is not available as audio only.'));
-    }
-    (data as Map)
-      ..remove('formats')
-      ..remove('hlsManifestUrl')
-      ..remove('dashManifestUrl')
-      ..['adaptiveFormats'] = audio;
-    return utf8.encode(jsonEncode(json));
+    if (r.statusCode != 200 || request.url.path != '/watch') return r;
+    final bytes = await r.stream.toBytes();
+    final page = utf8.decode(bytes, allowMalformed: true);
+    if (RegExp(r'"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"LOGIN_REQUIRED"').hasMatch(page)) _refuse(_check);
+    return _copy(r, bytes);
   }
 
   static http.StreamedResponse _copy(http.StreamedResponse r, List<int> bytes) => http.StreamedResponse(

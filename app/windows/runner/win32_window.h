@@ -7,17 +7,13 @@
 #include <memory>
 #include <string>
 
+#include "device_frame.h"
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling
 class Win32Window {
  public:
-  struct Point {
-    unsigned int x;
-    unsigned int y;
-    Point(unsigned int x, unsigned int y) : x(x), y(y) {}
-  };
-
   struct Size {
     unsigned int width;
     unsigned int height;
@@ -28,13 +24,9 @@ class Win32Window {
   Win32Window();
   virtual ~Win32Window();
 
-  // Creates a win32 window with |title| that is positioned and sized using
-  // |origin| and |size|. New windows are created on the default monitor. Window
-  // sizes are specified to the OS in physical pixels, hence to ensure a
-  // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
-  // |Show| is called. Returns true if the window was created successfully.
-  bool Create(const std::wstring& title, const Point& origin, const Size& size);
+  // Creates the window, hidden, in the middle of the main screen. |size| is in
+  // logical pixels. Returns true if the window was created successfully.
+  bool Create(const std::wstring& title, const Size& size);
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
@@ -97,6 +89,15 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  // Sizes the content to the window, or to nothing while that is out of sight.
+  void FitContent();
+
+  // Hidden after having been shown, as opposed to not shown yet.
+  bool put_away_ = false;
+
+  // How the window looks and where it can be grabbed.
+  DeviceFrame frame_;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

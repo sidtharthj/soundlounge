@@ -304,7 +304,8 @@ class DownloadQueue {
       out = null;
       final file = File('$base.${_extension(ref.mimeType)}');
       await renameFile(part, file.path);
-      if (job.cancelled) {
+      // Closing cancels too, but then the finished file is worth keeping.
+      if (!identical(_records[r.track.id], r)) {
         await _delete(file);
         return;
       }
@@ -333,11 +334,14 @@ class DownloadQueue {
         // The file is deleted next.
       }
       await _delete(part);
+      // Removed just as it finished. A new download of the same song waits for this job to end.
+      if (r.file != null && !identical(_records[r.track.id], r)) await _delete(File(p.join(dir.path, r.file)));
       _jobs.remove(r.track.id);
     }
+    // Also while closing: a finished file missing from the list would be deleted at the next start.
+    save().ignore(); // a failed save is kept and tried again by flush()
     if (_closed) return;
     changed();
-    save().ignore(); // a failed save is kept and tried again by flush()
     pump();
   }
 

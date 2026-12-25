@@ -59,6 +59,18 @@ abstract interface class Library implements Listenable {
   List<Track> get recent; // newest first, unique, at most 200
   Future<void> addRecent(Track t);
 
+  List<Playlist> get playlists; // newest first
+  Playlist? playlist(String id);
+  Future<Playlist> createPlaylist(String title, {List<Track> tracks = const []});
+
+  /// Replaces title and songs of the playlist with the same id.
+  Future<void> savePlaylist(Playlist p);
+  Future<void> deletePlaylist(String id);
+
+  /// Adds to the end. Returns false and changes nothing when the song is already there.
+  /// Spotify songs are refused with [FailureKind.storage]; they live in the Spotify section.
+  Future<bool> addToPlaylist(String id, Track t);
+
   List<Mixtape> get mixtapes; // newest first
   Mixtape? mixtape(String id);
   Future<Mixtape> createMixtape({required String title, int minutes = 60, int labelColor = 0, String note = ''});
@@ -93,7 +105,7 @@ abstract interface class Library implements Listenable {
   T setting<T extends Object>(String key, T fallback);
   Future<void> setSetting(String key, Object value);
 
-  /// Likes, recent, tapes and settings as JSON. Audio files are not included.
+  /// Likes, recent, playlists, tapes and settings as JSON. Audio files are not included.
   String exportBackup();
 
   /// Merges; never deletes existing items. Validates everything before writing anything.

@@ -18,21 +18,7 @@ http.Response page(String variable, Object data) => http.Response.bytes(
     200,
     headers: {'content-type': 'text/html; charset=utf-8', 'set-cookie': 'A=b; path=/'});
 
-Map<String, Object?> format(int itag, String mime, {int bitrate = 128000}) => {
-      'itag': itag,
-      'url': 'https://media.googlevideo.test/$itag?c=ANDROID',
-      'mimeType': mime,
-      'bitrate': bitrate,
-      'contentLength': '1000',
-      'quality': 'tiny',
-      if (mime.startsWith('video')) ...{'qualityLabel': '360p', 'width': 640, 'height': 360, 'fps': 25},
-    };
-
-final video = format(18, 'video/mp4; codecs="avc1.42001E, mp4a.40.2"');
-final aac = format(140, 'audio/mp4; codecs="mp4a.40.2"');
-final opus = format(251, 'audio/webm; codecs="opus"', bitrate: 160000);
-
-Map<String, Object?> player({String status = 'OK', String? reason, List<Object?> adaptive = const []}) => {
+Map<String, Object?> player({String status = 'OK', String? reason}) => {
       'playabilityStatus': {'status': status, 'reason': ?reason},
       'videoDetails': {
         'videoId': id,
@@ -40,12 +26,6 @@ Map<String, Object?> player({String status = 'OK', String? reason, List<Object?>
         'author': 'Band - Topic',
         'channelId': 'UCabcdefghijklmnopqrstuv',
         'lengthSeconds': '200',
-      },
-      'streamingData': {
-        'formats': [video],
-        'adaptiveFormats': adaptive,
-        'hlsManifestUrl': 'https://hls.test/x',
-        'dashManifestUrl': 'https://dash.test/x',
       },
     };
 
@@ -75,11 +55,8 @@ Map<String, Object?> results(List<Object?> items) => {
     };
 
 void main() {
-  FakeHost server(Map<String, Object?> answer, {Map<String, Object?>? watch, int media = 200}) => FakeHost((r) {
-        if (r.url.path == '/watch') return page('ytInitialPlayerResponse', watch ?? player());
-        if (r.url.path == '/youtubei/v1/player') return json(answer);
-        return http.Response('', media, headers: {'content-type': 'audio/mp4'});
-      });
+  FakeHost server(Map<String, Object?> watch) =>
+      FakeHost((r) => r.url.path == '/watch' ? page('ytInitialPlayerResponse', watch) : http.Response('', 404));
 
   test('search', () async {
     final f = FakeHost((_) => page('ytInitialData', results([result(id), result('live_stream', length: null)])));
@@ -90,55 +67,35 @@ void main() {
     expect(await YouTubeSource(client: empty.client).search('x'), isEmpty);
   });
 
-  test('only audio is chosen, and no video address is ever contacted', () async {
-    final f = server(player(adaptive: [format(137, 'video/mp4; codecs="avc1.640028"'), opus, aac]));
-    final ref = await YouTubeSource(client: f.client).resolveAudio('youtube:$id');
-    expect((ref.url.path, ref.mimeType, ref.contentLength), ('/140', 'audio/mp4', 1000));
-    expect(f.requests.map((r) => r.url.path).toSet(), {'/watch', '/youtubei/v1/player', '/251'});
-  });
-
-  test('a song with only video streams is refused', () async {
-    final f = server(player(adaptive: [format(137, 'video/mp4; codecs="avc1.640028"')]));
-    await expectLater(YouTubeSource(client: f.client).resolveAudio('youtube:$id'), failsWith(FailureKind.unavailable));
-    expect(f.requests, hasLength(2));
+  test('songs are left to YouTube\'s own player: nothing is fetched', () async {
+    final f = server(player());
+    final s = YouTubeSource(client: f.client);
+    expect(s.canDownload, isFalse);
+    await expectLater(s.resolveAudio('youtube:$id'), failsWith(FailureKind.unavailable));
+    final ref = AudioStreamRef(url: Uri.parse('https://m.test/a'), mimeType: 'audio/mp4', contentLength: 9, bitrate: 1);
+    await expectLater(s.readAudio(ref).toList(), failsWith(FailureKind.unavailable));
+    expect(f.requests, isEmpty);
   });
 
   group('a refusal is final: nothing is sent after it', () {
     final signIn = player(status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm you’re not a bot');
-    for (final (name, make, kind, count) in <(String, FakeHost Function(), FailureKind, int)>[
-      ('sign-in from the player', () => server(signIn), FailureKind.needsVerification, 2),
-      ('sign-in on the page', () => server(player(), watch: signIn), FailureKind.needsVerification, 1),
-      ('unplayable', () => server(player(status: 'UNPLAYABLE')), FailureKind.unavailable, 2),
-      ('403 on the stream', () => server(player(adaptive: [aac]), media: 403), FailureKind.blocked, 3),
-      ('403 on the page', () => FakeHost((_) => http.Response('', 403)), FailureKind.blocked, 1),
-      ('429', () => FakeHost((_) => http.Response('', 429)), FailureKind.rateLimited, 1),
+    for (final (name, make, kind) in <(String, FakeHost Function(), FailureKind)>[
+      ('sign-in', () => server(signIn), FailureKind.needsVerification),
+      ('403', () => FakeHost((_) => http.Response('', 403)), FailureKind.blocked),
+      ('429', () => FakeHost((_) => http.Response('', 429)), FailureKind.rateLimited),
     ]) {
       test(name, () async {
         final f = make();
-        await expectLater(YouTubeSource(client: f.client).resolveAudio('youtube:$id'), failsWith(kind));
-        expect(f.requests, hasLength(count));
+        await expectLater(YouTubeSource(client: f.client).openLink('https://youtu.be/$id'), failsWith(kind));
+        expect(f.requests, hasLength(1));
       });
     }
 
-    test('403 while searching or reading', () async {
+    test('403 while searching', () async {
       final f = FakeHost((_) => http.Response('', 403));
-      final s = YouTubeSource(client: f.client);
-      await expectLater(s.search('x'), failsWith(FailureKind.blocked));
-      final ref = AudioStreamRef(
-          url: Uri.parse('https://m.test/a'), mimeType: 'audio/mp4', contentLength: 9, bitrate: 1);
-      await expectLater(s.readAudio(ref).toList(), failsWith(FailureKind.blocked));
-      expect(f.requests, hasLength(2));
+      await expectLater(YouTubeSource(client: f.client).search('x'), failsWith(FailureKind.blocked));
+      expect(f.requests, hasLength(1));
     });
-  });
-
-  test('reading checks the type again', () async {
-    var type = 'audio/mp4';
-    final s = YouTubeSource(client: FakeHost((r) => media(r, [1, 2, 3, 4], type: type)).client);
-    final ref =
-        AudioStreamRef(url: Uri.parse('https://m.test/a'), mimeType: 'audio/mp4', contentLength: 4, bitrate: 1);
-    expect(await collect(s.readAudio(ref, start: 1, end: 3)), [2, 3]);
-    type = 'video/mp4';
-    await expectLater(s.readAudio(ref).toList(), failsWith(FailureKind.unavailable));
   });
 
   test('links', () async {
@@ -151,13 +108,13 @@ void main() {
         'https://youtube.com/playlist', 'https://evil.com/watch?v=$id', 'https://youtube.com/watch?v=%ff']) {
       await expectLater(s.openLink(bad), failsWith(FailureKind.badLink), reason: bad);
     }
-    await expectLater(s.resolveAudio('youtube:nope'), failsWith(FailureKind.unavailable));
+    await expectLater(s.related(const Track(id: 'youtube:nope', title: '', artist: '', duration: Duration.zero)), failsWith(FailureKind.unavailable));
   });
 
   test('offline and unreadable pages', () async {
     final offline = FakeHost((_) => throw const SocketException('no route'));
     await expectLater(YouTubeSource(client: offline.client).search('x'), failsWith(FailureKind.offline));
-    final bad = server({}, watch: player());
-    await expectLater(YouTubeSource(client: bad.client).resolveAudio('youtube:$id'), throwsA(isA<AppFailure>()));
+    final bad = FakeHost((_) => http.Response('<html></html>', 200));
+    await expectLater(YouTubeSource(client: bad.client).openLink('https://youtu.be/$id'), throwsA(isA<AppFailure>()));
   });
 }

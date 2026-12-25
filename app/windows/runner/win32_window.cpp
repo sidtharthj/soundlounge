@@ -31,12 +31,6 @@ static int g_active_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
-// Scale helper to convert logical scaler values to physical using passed in
-// scale factor
-int Scale(int source, double scale_factor) {
-  return static_cast<int>(source * scale_factor);
-}
-
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
 // This API is only needed for PerMonitor V1 awareness mode.
 void EnableFullDpiSupportIfAvailable(HWND hwnd) {
@@ -91,7 +85,7 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     WNDCLASS window_class{};
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
     window_class.lpszClassName = kWindowClassName;
-    window_class.style = CS_HREDRAW | CS_VREDRAW;
+    window_class.style = 0;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
     window_class.hInstance = GetModuleHandle(nullptr);
@@ -120,31 +114,24 @@ Win32Window::~Win32Window() {
   Destroy();
 }
 
-bool Win32Window::Create(const std::wstring& title,
-                         const Point& origin,
-                         const Size& size) {
+bool Win32Window::Create(const std::wstring& title, const Size& size) {
   Destroy();
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const POINT target_point = {static_cast<LONG>(origin.x),
-                              static_cast<LONG>(origin.y)};
-  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
-  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-  double scale_factor = dpi / 96.0;
-
+  const RECT at = DeviceFrame::StartBounds(size.width, size.height);
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+      window_class, title.c_str(), DeviceFrame::kStyle, at.left, at.top,
+      at.right - at.left, at.bottom - at.top, nullptr, nullptr,
+      GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
   }
 
   UpdateTheme(window);
+  frame_.Attach(window);
 
   return OnCreate();
 }
@@ -178,7 +165,17 @@ Win32Window::MessageHandler(HWND hwnd,
                             UINT const message,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
+  if (std::optional<LRESULT> answer = frame_.Handle(message, wparam, lparam)) {
+    return *answer;
+  }
   switch (message) {
+    case WM_WINDOWPOSCHANGED: {
+      // This sends WM_SIZE, so Flutter has the new size before the shadow does.
+      const LRESULT result = DefWindowProc(hwnd, message, wparam, lparam);
+      frame_.UpdateShadow();
+      return result;
+    }
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();
@@ -197,15 +194,14 @@ Win32Window::MessageHandler(HWND hwnd,
 
       return 0;
     }
-    case WM_SIZE: {
-      RECT rect = GetClientArea();
-      if (child_content_ != nullptr) {
-        // Size and position the child window.
-        MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
-                   rect.bottom - rect.top, TRUE);
-      }
+    case WM_SIZE:
+      FitContent();
       return 0;
-    }
+
+    case WM_SHOWWINDOW:
+      put_away_ = !wparam;
+      FitContent();
+      break;
 
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
@@ -247,6 +243,21 @@ void Win32Window::SetChildContent(HWND content) {
              frame.bottom - frame.top, true);
 
   SetFocus(child_content_);
+  frame_.AttachContent(content);
+}
+
+void Win32Window::FitContent() {
+  if (child_content_ == nullptr) {
+    return;
+  }
+  // Without a size, Flutter knows it is out of sight: it stops drawing, and
+  // tells the app, which has to stop YouTube.
+  RECT rect = {};
+  if (!put_away_ && !IsIconic(window_handle_)) {
+    rect = GetClientArea();
+  }
+  MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
+             rect.bottom - rect.top, TRUE);
 }
 
 RECT Win32Window::GetClientArea() {

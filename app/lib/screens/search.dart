@@ -97,6 +97,9 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _openLink(String link) {
     final app = AppScope.of(context), source = app.sources.forLink(link);
+    if (source == null && Uri.tryParse(link)?.host == 'open.spotify.com') {
+      return app.nav.say('That is a Spotify link. Look for it in the Spotify section.');
+    }
     if (source == null) return app.nav.say('That link is not from Audius, the Internet Archive or YouTube.');
     if (source.key == 'youtube' && !app.youtubeOn) {
       app.nav.push<void>('YouTube', (_) => const YouTubeSetting());
@@ -226,7 +229,7 @@ class SourcePicker extends StatelessWidget {
   static const _about = {
     'audius': 'Independent artists',
     'archive': 'Live recordings and old records',
-    'youtube': 'Sound only. May refuse to play.',
+    'youtube': 'Nearly every song, in YouTube\'s own player',
   };
   @override
   Widget build(BuildContext context) {

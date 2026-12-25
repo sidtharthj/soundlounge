@@ -15,8 +15,10 @@ import 'skin.dart';
 import 'wheel_input.dart';
 import 'wheel_list.dart';
 
+typedef DeviceLayout = ({bool wide, Rect screen, double wheel, Offset wheelCentre});
+
 /// Where the parts go for a given size. Pure, so tests can check it.
-({bool wide, Rect screen, double wheel, Offset wheelCentre}) deviceLayout(Size s, EdgeInsets pad) {
+DeviceLayout deviceLayout(Size s, EdgeInsets pad) {
   final w = s.width - pad.horizontal, h = s.height - pad.vertical;
   final wide = s.width > s.height * 1.15;
   if (wide) {
@@ -41,10 +43,34 @@ import 'wheel_list.dart';
   );
 }
 
+/// How much a device of size [s] has to shrink. Smaller than this the parts no longer fit, so the
+/// whole device is drawn smaller instead.
+double deviceScale(Size s) {
+  final least = s.width > s.height * 1.15 ? const Size(640, 360) : const Size(360, 640);
+  // A window can be a sliver for a moment. Nothing there is worth drawing, but it must not fail.
+  return math.min(s.width / least.width, s.height / least.height).clamp(0.2, 1);
+}
+
+/// Corners of the loose device, in line with the corners of its screen.
+/// Radius() in windows/runner/device_frame.cpp must give the same for the shadow.
+double bodyRadius(Size s) => 12 + (s.shortestSide * 0.04).clamp(12.0, 28.0);
+
+/// What the body can do where the device is an object of its own rather than the whole screen.
+abstract interface class Housing {
+  /// Called as the body is pressed; moves the device along with the pointer.
+  void drag();
+  void menu();
+  void minimise();
+  void close();
+}
+
 class DeviceShell extends StatelessWidget {
-  const DeviceShell({super.key, required this.input, required this.player});
+  const DeviceShell({super.key, required this.input, required this.player, this.housing});
   final WheelInput input;
   final Player player;
+
+  /// Null where the shell fills the whole screen, as on a phone.
+  final Housing? housing;
 
   static bool get _typing =>
       FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
@@ -90,8 +116,7 @@ class DeviceShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = SkinScope.of(context);
-    final pad = MediaQuery.viewPaddingOf(context);
+    final skin = SkinScope.of(context), media = MediaQuery.of(context), housing = this.housing;
     return FocusScope(
       autofocus: true,
       onKeyEvent: _onKey,
@@ -107,54 +132,185 @@ class DeviceShell extends StatelessWidget {
           },
           onPointerPanZoomUpdate: (e) => input.scroll(-e.panDelta.dy, perDetent: 24),
           child: LayoutBuilder(builder: (context, box) {
-            final size = box.biggest;
+            final scale = deviceScale(box.biggest), size = box.biggest / scale;
+            // The loose device has room above the screen for its two buttons.
+            final pad = housing == null ? media.viewPadding / scale : const EdgeInsets.only(top: _lip);
             final l = deviceLayout(size, pad);
-            final lip = l.wide ? 30.0 : 23.0, side = l.wide ? 14.0 : 11.0;
-            return Stack(children: [
-              Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _ShellPainter(skin, l)))),
-              Positioned.fromRect(
-                rect: l.screen,
-                child: Stack(children: [
-                  Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _BezelPainter(skin)))),
-                  Positioned(
-                    left: side,
-                    right: side,
-                    top: side,
-                    bottom: lip,
-                    child: RepaintBoundary(child: DotScreen(nav: input.nav, player: player)),
-                  ),
-                  Positioned(
-                    left: side + 3,
-                    right: side + 3,
-                    bottom: 0,
-                    height: lip,
-                    child: MediaQuery.withNoTextScaling(
-                      child: Row(children: [
-                        ExcludeSemantics(
-                          child: Text('SoundLounge',
-                              style: readingText(const Color(0xFFD9D7D0), size: l.wide ? 15 : 14, bold: true, height: 1)),
-                        ),
-                        const Spacer(),
-                        _Lamp(player: player),
-                      ]),
-                    ),
-                  ),
-                ]),
-              ),
-              Positioned.fromRect(
-                rect: Rect.fromCircle(center: l.wheelCentre, radius: l.wheel / 2),
-                child: ValueListenableBuilder(
-                  valueListenable: player.state,
-                  builder: (_, s, _) =>
-                      ClickWheel(input: input, diameter: l.wheel, playing: s.status == PlayerStatus.playing),
+            final radius = housing == null ? 0.0 : bodyRadius(size);
+            return FittedBox(
+              fit: BoxFit.fill,
+              child: SizedBox.fromSize(
+                size: size,
+                child: MediaQuery(
+                  data: media.copyWith(size: size, devicePixelRatio: media.devicePixelRatio * scale),
+                  child: _parts(skin, l, radius, housing),
                 ),
               ),
-            ]);
+            );
           }),
         ),
       ),
     );
   }
+
+  Widget _parts(Skin skin, DeviceLayout l, double radius, Housing? housing) {
+    final lip = l.wide ? 30.0 : 23.0, side = l.wide ? 14.0 : 11.0;
+    return Stack(children: [
+      Positioned.fill(
+        child: GestureDetector(
+          // On release: the menu would swallow it, and Flutter would wait for it for ever.
+          onSecondaryTap: housing?.menu,
+          excludeFromSemantics: true,
+          child: Listener(
+            onPointerDown: (e) {
+              if (e.buttons == kPrimaryButton) housing?.drag();
+            },
+            child: RepaintBoundary(child: CustomPaint(painter: _ShellPainter(skin, l, radius))),
+          ),
+        ),
+      ),
+      Positioned.fromRect(
+        rect: l.screen,
+        child: Stack(children: [
+          Positioned.fill(
+            child: IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _BezelPainter(skin)))),
+          ),
+          Positioned(
+            left: side,
+            right: side,
+            top: side,
+            bottom: lip,
+            child: RepaintBoundary(child: DotScreen(nav: input.nav, player: player)),
+          ),
+          Positioned(
+            left: side + 3,
+            right: side + 3,
+            bottom: 0,
+            height: lip,
+            child: IgnorePointer(
+              child: MediaQuery.withNoTextScaling(
+                child: Row(children: [
+                  ExcludeSemantics(
+                    child: Text('SoundLounge',
+                        style: readingText(const Color(0xFFD9D7D0), size: l.wide ? 15 : 14, bold: true, height: 1)),
+                  ),
+                  const Spacer(),
+                  _Lamp(player: player),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+      Positioned.fromRect(
+        rect: Rect.fromCircle(center: l.wheelCentre, radius: l.wheel / 2),
+        // Round to the pointer as well: the shell shows in the corners.
+        child: ClipOval(
+          clipBehavior: Clip.none,
+          child: ValueListenableBuilder(
+            valueListenable: player.state,
+            builder: (_, s, _) =>
+                ClickWheel(input: input, diameter: l.wheel, playing: s.status == PlayerStatus.playing),
+          ),
+        ),
+      ),
+      if (housing != null)
+        Positioned(
+          top: 0,
+          right: radius - 4,
+          height: l.screen.top,
+          child: Row(children: [
+            MouldedButton('Minimise', cross: false, onTap: housing.minimise),
+            MouldedButton('Close', cross: true, onTap: housing.close),
+          ]),
+        ),
+    ]);
+  }
+}
+
+/// Extra shell above the screen of a loose device.
+const _lip = 9.0;
+
+/// A small key moulded into the top edge of the body. Its print shows when the pointer is near.
+class MouldedButton extends StatefulWidget {
+  const MouldedButton(this.label, {super.key, required this.cross, required this.onTap});
+  final String label;
+  final bool cross;
+  final VoidCallback onTap;
+  @override
+  State<MouldedButton> createState() => _MouldedButtonState();
+}
+
+class _MouldedButtonState extends State<MouldedButton> {
+  bool _over = false, _down = false;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: widget.label,
+        onTap: widget.onTap,
+        excludeSemantics: true,
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _over = true),
+          onExit: (_) => setState(() => _over = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _down = true),
+            onTapCancel: () => setState(() => _down = false),
+            onTap: () {
+              setState(() => _down = false);
+              widget.onTap();
+            },
+            child: CustomPaint(
+              size: const Size(32, double.infinity),
+              painter: _KeyPainter(SkinScope.of(context), widget.cross, _over, _down),
+            ),
+          ),
+        ),
+      );
+}
+
+class _KeyPainter extends CustomPainter {
+  _KeyPainter(this.skin, this.cross, this.over, this.down);
+  final Skin skin;
+  final bool cross, over, down;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2 + 1);
+    final slot = RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: 26, height: 11), const Radius.circular(5.5));
+    canvas.drawRRect(slot, Paint()..color = mix(skin.shellShadow, _black, 0.45));
+    canvas.drawRRect(slot.shift(const Offset(0, 0.75)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.75
+          ..color = mix(skin.shell, _white, 0.3));
+    final key = slot.deflate(down ? 1.6 : 1.1);
+    canvas.drawRRect(
+        key,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: down
+                ? [mix(skin.shell, _black, 0.22), mix(skin.shell, _black, 0.1)]
+                : [mix(skin.shell, _white, over ? 0.36 : 0.2), mix(skin.shell, _black, over ? 0.02 : 0.12)],
+          ).createShader(key.outerRect));
+    if (!over && !down) return;
+    final ink = Paint()
+      ..color = skin.shellPrint
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    if (cross) {
+      canvas.drawLine(c + const Offset(-2.5, -2.5), c + const Offset(2.5, 2.5), ink);
+      canvas.drawLine(c + const Offset(-2.5, 2.5), c + const Offset(2.5, -2.5), ink);
+    } else {
+      canvas.drawLine(c + const Offset(-3.5, 0), c + const Offset(3.5, 0), ink);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_KeyPainter o) => o.skin != skin || o.over != over || o.down != down;
 }
 
 /// A small light in the bezel, on while music plays.
@@ -206,9 +362,12 @@ class _BezelPainter extends CustomPainter {
 }
 
 class _ShellPainter extends CustomPainter {
-  _ShellPainter(this.skin, this.l);
+  _ShellPainter(this.skin, this.l, this.radius);
   final Skin skin;
-  final ({bool wide, Rect screen, double wheel, Offset wheelCentre}) l;
+  final DeviceLayout l;
+
+  /// Zero where the shell runs on past the edges of the screen.
+  final double radius;
 
   /// Fine moulded-plastic grain, made once and tiled.
   static ui.Image? _grain;
@@ -235,26 +394,37 @@ class _ShellPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final all = Offset.zero & size;
-    canvas.drawRect(
-        all,
+    final all = Offset.zero & size, body = RRect.fromRectAndRadius(all, Radius.circular(radius));
+    canvas.drawRRect(
+        body,
         Paint()
           ..shader = LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [skin.shell, skin.shellShadow],
           ).createShader(all));
-    canvas.drawRect(
-        all,
+    canvas.drawRRect(
+        body,
         Paint()
           ..shader = ImageShader(_tile, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage));
     // One light edge, one shadow edge.
-    final light = Paint()..color = mix(skin.shell, _white, 0.38);
-    final dark = Paint()..color = mix(skin.shellShadow, _black, 0.4);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, 2), light);
-    canvas.drawRect(Rect.fromLTWH(0, 0, 2, size.height), light);
-    canvas.drawRect(Rect.fromLTWH(0, size.height - 2, size.width, 2), dark);
-    canvas.drawRect(Rect.fromLTWH(size.width - 2, 0, 2, size.height), dark);
+    final light = mix(skin.shell, _white, 0.38), dark = mix(skin.shellShadow, _black, 0.4);
+    if (radius > 0) {
+      // They meet in the top right and bottom left corners.
+      final across = Offset(size.height, size.width) / Offset(size.height, size.width).distance * radius;
+      canvas.drawRRect(
+          body.deflate(1),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..shader = ui.Gradient.linear(all.center - across, all.center + across, [light, dark]));
+    } else {
+      final lit = Paint()..color = light, unlit = Paint()..color = dark;
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, 2), lit);
+      canvas.drawRect(Rect.fromLTWH(0, 0, 2, size.height), lit);
+      canvas.drawRect(Rect.fromLTWH(0, size.height - 2, size.width, 2), unlit);
+      canvas.drawRect(Rect.fromLTWH(size.width - 2, 0, 2, size.height), unlit);
+    }
     _speaker(canvas, size);
   }
 
@@ -279,5 +449,5 @@ class _ShellPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ShellPainter o) => o.skin != skin || o.l != l;
+  bool shouldRepaint(_ShellPainter o) => o.skin != skin || o.l != l || o.radius != radius;
 }

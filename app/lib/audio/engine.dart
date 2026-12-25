@@ -41,6 +41,20 @@ class ByteSource extends EngineSource {
   }
 }
 
+/// A song another player plays by itself: YouTube's own player or Spotify. Those report their own
+/// trouble through [AudioEngine.errors], and handle sound focus themselves.
+///
+/// That player has its own buttons. Once such a song is loaded, its engine sends
+/// - [EnginePhase.idle] when it was paused over there, or something else was started there. A song
+///   that ran to its end is [EnginePhase.completed] only, never idle first.
+/// - [EnginePhase.ready] while paused when it was resumed over there.
+/// Neither may be a late answer to the app's own load, play or pause: the player would take it for the
+/// user's wish and turn itself around.
+class RemoteSource extends EngineSource {
+  const RemoteSource(this.track);
+  final Track track;
+}
+
 enum EnginePhase { idle, buffering, ready, completed }
 
 abstract interface class AudioEngine {
@@ -80,7 +94,10 @@ abstract interface class SoundFocus {
 
   /// False when the system refuses, for example during a call.
   Future<bool> activate();
+
+  /// Lets others have the sound. [events] go on, and [activate] may be called again.
   Future<void> release();
+  Future<void> dispose();
 }
 
 /// For platforms without sound focus (Windows).
@@ -92,4 +109,6 @@ class NoFocus implements SoundFocus {
   Future<bool> activate() async => true;
   @override
   Future<void> release() async {}
+  @override
+  Future<void> dispose() async {}
 }

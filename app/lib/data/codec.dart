@@ -23,6 +23,10 @@ Track storedTrack(Object? json) {
 /// is only for display: the library opens files the user added here and nothing else.
 Track foreignTrack(Object? json) {
   final t = storedTrack(json);
+  if (t.source == 'spotify') {
+    throw const AppFailure(FailureKind.badLink,
+        'There are Spotify songs in this, and those cannot be brought in. Nothing was changed.');
+  }
   if (t.id.length > _maxText || t.duration > const Duration(days: 365)) {
     throw const FormatException('track out of range');
   }
@@ -63,17 +67,38 @@ Map<String, Object?> tapeToJson(Mixtape m) => {
       'b': [for (final t in m.sideB) t.toJson()],
     };
 
+Map<String, Object?> playlistToJson(Playlist l) => {
+      'id': l.id,
+      'title': l.title,
+      'created': l.createdAt.microsecondsSinceEpoch,
+      'tracks': [for (final t in l.tracks) t.toJson()],
+    };
+
+Playlist playlistFromJson(Object? json, Track Function(Object?) track) {
+  final j = (json as Map).cast<String, Object?>();
+  return Playlist(
+    id: j['id']! as String,
+    title: cleanText(j['title']! as String),
+    createdAt: _date(j['created']),
+    tracks: List.unmodifiable({...(j['tracks']! as List).map(track)}),
+  );
+}
+
+DateTime _date(Object? json) {
+  final created = json! as int;
+  if (created.abs() > 8000000000000000) throw const FormatException('bad date');
+  return DateTime.fromMicrosecondsSinceEpoch(created);
+}
+
 Mixtape tapeFromJson(Object? json, Track Function(Object?) track) {
   final j = (json as Map).cast<String, Object?>();
-  final created = j['created']! as int;
-  if (created.abs() > 8000000000000000) throw const FormatException('bad date');
   return Mixtape(
     id: j['id']! as String,
     title: cleanText(j['title']! as String),
     note: cleanText(j['note']! as String, multiline: true),
     labelColor: j['label']! as int,
     minutes: j['minutes']! as int,
-    createdAt: DateTime.fromMicrosecondsSinceEpoch(created),
+    createdAt: _date(j['created']),
     sideA: List.unmodifiable((j['a']! as List).map(track)),
     sideB: List.unmodifiable((j['b']! as List).map(track)),
   );

@@ -9,6 +9,38 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.1"
+  app_links:
+    dependency: "direct main"
+    description:
+      name: app_links
+      sha256: "08ba88bf19d9edea33130cb71c8ced2cb982b4e00b82efef4a434d1357bc69c3"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.2.2"
+  app_links_linux:
+    dependency: transitive
+    description:
+      name: app_links_linux
+      sha256: "734aa57a2f65d1b35c3643384ccfbe668730157a08479bfa488e10a9da847853"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.5"
+  app_links_platform_interface:
+    dependency: transitive
+    description:
+      name: app_links_platform_interface
+      sha256: "7546f09a6e93f4a2df2fe2bd40a5c6c64310ac461b036d82b43033be7a59f809"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.4"
+  app_links_web:
+    dependency: transitive
+    description:
+      name: app_links_web
+      sha256: "382d32c6f486f15b1d7f5d6a37a70a481a4fc08382eef419d373169921a3e765"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.5"
   archive:
     dependency: transitive
     description:
@@ -137,6 +169,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.8"
+  cryptography:
+    dependency: "direct main"
+    description:
+      name: cryptography
+      sha256: "3eda3029d34ec9095a27a198ac9785630fe525c0eb6a49f3d575272f8e792ef0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.9.0"
   csslib:
     dependency: transitive
     description:
@@ -272,6 +312,53 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_secure_storage:
+    dependency: "direct main"
+    description:
+      name: flutter_secure_storage
+      sha256: d4e1fb6b2cb524868929e78dc0282fa000554b22060fb53789dc481c9fc95bb8
+      url: "https://pub.dev"
+    source: hosted
+    version: "11.2.0"
+  flutter_secure_storage_darwin:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_darwin
+      sha256: a031ceac9b070e62ef183cd7f7d1a8798ebde402d5049f0fe6eb3a51bd797a21
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.3"
+  flutter_secure_storage_linux:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_linux
+      sha256: caa75bd78f017422912e3a904933113b2428eb79f981ac37acd2dd2a700458ea
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.3"
+  flutter_secure_storage_platform_interface:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_platform_interface
+      sha256: "64951127f001f546891c86f414972bf49ef2c4c8a4c92c65f5790cc0c9100045"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  flutter_secure_storage_web:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_web
+      sha256: "073a62b3aeb866ab4ce795f960413948e51e5a42a9b0c8333b6daf5bb3208a1c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  flutter_secure_storage_windows:
+    dependency: "direct overridden"
+    description:
+      path: "packages/flutter_secure_storage_windows"
+      relative: true
+    source: path
+    version: "4.2.2"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -533,18 +620,10 @@ packages:
     source: hosted
     version: "0.19.7"
   nativeapi:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: nativeapi
       sha256: "0b27c3f31b3e41ba4e2d5484df5e7c5fc53f5e4836698d2643a3e41edd851b04"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.3"
-  nativeapi_flutter:
-    dependency: transitive
-    description:
-      name: nativeapi_flutter
-      sha256: "6d2ffc61d0ccd02dd8f569954e1558ecd3287296baa39eb599fdb287e898fa34"
       url: "https://pub.dev"
     source: hosted
     version: "0.6.3"
@@ -945,6 +1024,70 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
+  webview_all:
+    dependency: "direct main"
+    description:
+      name: webview_all
+      sha256: bb4a2b61bf9a347430e37291b33e538f2f669628f71a763eec6a3ef9d736d10b
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_android:
+    dependency: transitive
+    description:
+      name: webview_all_android
+      sha256: "3fe6492a3e3d772d0334f5069f4ea4a7d2b51540fef6ff825f246ad4aeef8a46"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_linux:
+    dependency: transitive
+    description:
+      name: webview_all_linux
+      sha256: "558f02bf630fd41a5956003a876b0640ffca7133aeaec1d8e8af91a3559432c3"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_ohos:
+    dependency: transitive
+    description:
+      name: webview_all_ohos
+      sha256: "7c9eee1210ec8557e5877d5553cf274b4e3c119c065a4dec17ed7d1f49df98dd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_web:
+    dependency: transitive
+    description:
+      name: webview_all_web
+      sha256: b8fef8b159c1eea10e4b4e43c3e95465ad2887e318667cbcfcd2fc6820ede21e
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_windows:
+    dependency: "direct main"
+    description:
+      name: webview_all_windows
+      sha256: "3942959cc2abd6e9383be82fa80f06a79e9461cc941519fccfa882a4fbbbd076"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_all_wkwebview:
+    dependency: transitive
+    description:
+      name: webview_all_wkwebview
+      sha256: "0d680f956c3c22a22b96cd1a19ad7c80b6858e3570bbde5b4757e061738933e5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
+  webview_platform_interface:
+    dependency: transitive
+    description:
+      name: webview_platform_interface
+      sha256: "5955a6ca8e5e038c24dd3dd9a5cf655a5d0d7d0435dea8f27fd7b70ffd1ad9c2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.6"
   win32:
     dependency: transitive
     description:
@@ -953,14 +1096,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.4.0"
-  window_manager:
-    dependency: "direct main"
-    description:
-      name: window_manager
-      sha256: e4e36bbe1b57afe04220c9cfe2c92d85004a47763ae0b6695b7a93ddb055f9b6
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.7.2"
   windows_file_picker:
     dependency: transitive
     description:
@@ -1003,4 +1138,4 @@ packages:
     version: "3.1.0"
 sdks:
   dart: ">=3.14.0 <4.0.0"
-  flutter: ">=3.50.0"
+  flutter: ">=3.47.0"

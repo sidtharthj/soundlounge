@@ -7,7 +7,9 @@ import 'app.dart';
 import 'downloads.dart';
 import 'files.dart';
 import 'mixtapes.dart';
+import 'playlists.dart';
 import 'settings.dart';
+import 'spotify.dart';
 import 'tracks.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -24,6 +26,8 @@ class HomeScreen extends StatelessWidget {
         return WheelList(rows: [
           WheelRow('Now playing', detail: now?.title, chevron: true, onSelect: app.openNowPlaying),
           WheelRow('Search', chevron: true, onSelect: app.openSearch),
+          WheelRow('Playlists', detail: _n(lib.playlists.length), chevron: true, onSelect: () => open('Playlists', const PlaylistsScreen())),
+          if (app.spotify != null) WheelRow('Spotify', chevron: true, onSelect: () => open('Spotify', const SpotifyScreen())),
           WheelRow('Mixtapes', detail: _n(lib.mixtapes.length), chevron: true, onSelect: () => open('Mixtapes', const MixtapesScreen())),
           WheelRow('Liked songs', detail: _n(lib.liked.length), chevron: true, onSelect: () => open('Liked songs', const LikedScreen())),
           WheelRow('Recent', detail: _n(lib.recent.length), chevron: true, onSelect: () => open('Recent', const RecentScreen())),

@@ -9,6 +9,7 @@ import 'package:soundlounge/core/models.dart';
 import 'package:soundlounge/device/dithered_art.dart';
 import 'package:soundlounge/device/feedback.dart';
 import 'package:soundlounge/screens/app.dart';
+import 'package:soundlounge/youtube/youtube_stage.dart';
 
 Track song(int n, String title, String artist, int seconds, {String source = 'audius', String? art, String? license}) => Track(
       id: '$source:$n',
@@ -79,6 +80,38 @@ class FakeSources implements SourceRegistry {
 class FakeLibrary extends ChangeNotifier implements Library {
   @override
   List<Track> liked = [], recent = [], files = [], downloaded = [];
+  @override
+  List<Playlist> playlists = [];
+  @override
+  Playlist? playlist(String id) => playlists.where((p) => p.id == id).firstOrNull;
+  @override
+  Future<Playlist> createPlaylist(String title, {List<Track> tracks = const []}) async {
+    final p = Playlist(id: 'p${_next++}', title: title, createdAt: DateTime(2026), tracks: {...tracks}.toList());
+    playlists = [p, ...playlists];
+    notifyListeners();
+    return p;
+  }
+
+  @override
+  Future<void> savePlaylist(Playlist p) async {
+    playlists = [for (final x in playlists) x.id == p.id ? p : x];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deletePlaylist(String id) async {
+    playlists = playlists.where((p) => p.id != id).toList();
+    notifyListeners();
+  }
+
+  @override
+  Future<bool> addToPlaylist(String id, Track t) async {
+    final p = playlist(id)!;
+    if (p.tracks.contains(t)) return false;
+    await savePlaylist(p.copyWith(tracks: [...p.tracks, t]));
+    return true;
+  }
+
   @override
   List<Mixtape> mixtapes = [];
   final Map<String, Object> settings = {};
@@ -255,6 +288,7 @@ class FakePlayer implements Player {
 class FakeSystem implements SystemPort {
   String? clipboard;
   List<String> audio = [];
+  final List<Uri> opened = [];
   String? file;
   @override
   bool hasHaptics = true;
@@ -265,7 +299,10 @@ class FakeSystem implements SystemPort {
   @override
   Future<String?> pickText() async => file;
   @override
-  Future<bool> openLink(Uri link) async => true;
+  Future<bool> openLink(Uri link) async {
+    opened.add(link);
+    return true;
+  }
   @override
   Future<void> copy(String text) async => clipboard = text;
   @override
@@ -273,6 +310,8 @@ class FakeSystem implements SystemPort {
 }
 
 class Rig {
+  Rig({this.youtube});
+  final YouTubeStage? youtube;
   final library = FakeLibrary(), sources = FakeSources(), player = FakePlayer(), system = FakeSystem();
   late final app = App(
     library: library,
@@ -282,6 +321,7 @@ class Rig {
     art: ArtStore(load: (url) async => Uint8List.fromList(await File('test/ui/covers/${url.split(':').last}').readAsBytes())),
     canDownload: (_, _) async => true,
     feedback: const NoFeedback(),
+    youtube: youtube,
   );
 
   /// A library that has been in use for a while.
@@ -290,6 +330,10 @@ class Rig {
       ..liked = songs.sublist(0, 7)
       ..recent = songs
       ..downloaded = [songs[0], songs[3], songs[5]]
+      ..playlists = [
+        Playlist(id: 'x', title: 'Slow Sundays', createdAt: DateTime(2026), tracks: songs.sublist(0, 6)),
+        Playlist(id: 'y', title: 'Songs to learn', createdAt: DateTime(2026)),
+      ]
       ..files = [song(90, 'Garden recording, May', 'Unknown artist', 754, source: 'file')]
       ..mixtapes = [
         Mixtape(

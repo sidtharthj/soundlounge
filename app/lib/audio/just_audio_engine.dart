@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
+import '../core/models.dart';
 import 'engine.dart';
 
 /// just_audio on every platform, with media_kit underneath on Windows. No video output is ever
@@ -75,6 +76,7 @@ class JustAudioEngine implements AudioEngine {
           FileSource(:final path) => AudioSource.file(path),
           UrlSource(:final ref) => AudioSource.uri(ref.url, headers: ref.headers.isEmpty ? null : ref.headers),
           ByteSource() => _ByteAudioSource(source),
+          RemoteSource() => throw const AppFailure(FailureKind.unavailable, 'This song cannot be played on this device.'),
         },
         initialPosition: seekAfter ? null : at,
       );
@@ -177,12 +179,15 @@ class _SessionFocus implements SoundFocus {
   Future<bool> activate() => _session.setActive(true);
 
   @override
-  Future<void> release() async {
+  Future<void> release() => _session.setActive(false);
+
+  @override
+  Future<void> dispose() async {
     for (final s in _subs) {
       await s.cancel();
     }
     await _events.close();
-    await _session.setActive(false);
+    await release();
   }
 }
 

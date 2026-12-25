@@ -7,18 +7,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'audio/device_player.dart';
 import 'audio/just_audio_engine.dart';
 import 'audio/media_session.dart';
+import 'audio/routing_engine.dart';
 import 'core/models.dart';
 import 'data/local_library.dart';
+import 'desktop/desktop_window.dart';
 import 'device/dithered_art.dart';
 import 'screens/app.dart';
 import 'screens/device_app.dart';
 import 'screens/system.dart';
 import 'source/sources.dart';
+import 'spotify/spotify_account.dart';
+import 'youtube/youtube_player.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,26 +31,8 @@ Future<void> main() async {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString(file));
     }
   });
-  if (Platform.isWindows || Platform.isMacOS) _arrangeWindow();
+  openDesktopWindow();
   runApp(const Root());
-}
-
-void _arrangeWindow() {
-  try {
-    final windows = WindowManager.instance;
-    final window = windows.getCurrent() ?? windows.getAll().firstOrNull;
-    if (window == null) return; // The runner still shows it, at its own size.
-    window
-      ..title = 'SoundLounge'
-      ..minimumSize = const Size(360, 640).toNative()
-      ..setSize(const Size(420, 800).toNative(), false)
-      ..center()
-      ..show()
-      ..focus();
-  } catch (e) {
-    // A window of the wrong size is still a usable window.
-    debugPrint('The window could not be arranged: $e');
-  }
 }
 
 /// Builds the real parts and joins them together.
@@ -74,10 +59,13 @@ Future<App> _composeWith(JustAudioEngine engine) async {
   );
   final support = await getApplicationSupportDirectory();
   final lib = library = await LocalLibrary.open(dir: Directory(p.join(support.path, 'library')), sources: sources);
+  final youtube = YouTubePlayer();
+  final spotify = SpotifyAccount(dir: Directory(p.join(support.path, 'spotify')));
+  unawaited(spotify.open());
   final player = DevicePlayer(
     sources: sources,
     library: lib,
-    engine: engine,
+    engine: RoutingEngine(engine, {'youtube': youtube.engine, 'spotify': spotify.engine}),
     focus: await openSoundFocus(),
     onDuration: (t, d) => unawaited(lib.updateFileDuration(t.id, d)),
   );
@@ -89,6 +77,8 @@ Future<App> _composeWith(JustAudioEngine engine) async {
     system: const DeviceSystem(),
     art: ArtStore(),
     canDownload: canDownloadTrack,
+    youtube: youtube,
+    spotify: spotify,
   );
 }
 
@@ -133,6 +123,7 @@ class _RootState extends State<Root> {
   Future<void> _start() async {
     try {
       final app = await widget.start();
+      attachDesktop(app);
       if (mounted) setState(() => _app = app);
     } catch (e, st) {
       debugPrint('Start-up failed: $e\n$st');

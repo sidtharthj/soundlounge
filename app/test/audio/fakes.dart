@@ -21,6 +21,7 @@ class FakeEngine implements AudioEngine {
   Timer? _timer;
 
   final loads = <(EngineSource, Duration)>[];
+  int plays = 0, pauses = 0;
 
   /// What each load does: a length, an error to throw, or a completer to wait for.
   Object? Function(EngineSource source) onLoad = (_) => const Duration(seconds: 60);
@@ -40,6 +41,7 @@ class FakeEngine implements AudioEngine {
         FileSource(:final path) => path,
         UrlSource(:final ref) => ref.url.pathSegments.last,
         ByteSource(:final ref) => ref.url.pathSegments.last,
+        RemoteSource(:final track) => track.id,
         null => null,
       };
 
@@ -73,6 +75,7 @@ class FakeEngine implements AudioEngine {
 
   @override
   Future<void> play() async {
+    plays++;
     playing = true;
     _timer ??= Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (!playing || stalled) return;
@@ -89,7 +92,11 @@ class FakeEngine implements AudioEngine {
   }
 
   @override
-  Future<void> pause() async => playing = false;
+  Future<void> pause() async {
+    pauses++;
+    playing = false;
+  }
+
   @override
   Future<void> seek(Duration to) async => at = to;
   @override
@@ -104,13 +111,22 @@ class FakeEngine implements AudioEngine {
 class FakeFocus implements SoundFocus {
   final _events = StreamController<FocusEvent>.broadcast();
   bool grant = true;
+
+  /// What was asked for, in order.
+  final calls = <String>[];
   void send(FocusEvent e) => _events.add(e);
   @override
   Stream<FocusEvent> get events => _events.stream;
   @override
-  Future<bool> activate() async => grant;
+  Future<bool> activate() async {
+    calls.add('activate');
+    return grant;
+  }
+
   @override
-  Future<void> release() async {}
+  Future<void> release() async => calls.add('release');
+  @override
+  Future<void> dispose() async => calls.add('dispose');
 }
 
 class FakeSource implements MusicSource {
@@ -150,9 +166,11 @@ class FakeSource implements MusicSource {
 }
 
 class FakeRegistry implements SourceRegistry {
-  final sources = {for (final k in ['audius', 'archive', 'youtube']) k: FakeSource(k)};
+  final sources = {for (final k in ['audius', 'archive', 'other', 'youtube']) k: FakeSource(k)};
   FakeSource get audius => sources['audius']!;
-  FakeSource get youtube => sources['youtube']!;
+
+  /// Read through the app instead of being fetched by the engine.
+  FakeSource get other => sources['other']!;
   @override
   List<MusicSource> get all => sources.values.toList();
   @override

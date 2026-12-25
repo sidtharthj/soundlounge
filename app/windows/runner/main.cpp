@@ -12,7 +12,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"SoundLounge");
     if (open != nullptr) {
-      if (::IsIconic(open)) ::ShowWindow(open, SW_RESTORE);
+      // It may be minimised, or hidden while it plays from the tray.
+      ::ShowWindow(open, ::IsIconic(open) ? SW_RESTORE : SW_SHOW);
       ::SetForegroundWindow(open);
     }
     return EXIT_SUCCESS;
@@ -46,9 +47,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
   Win32Window::Size size(420, 800);
-  if (!window.Create(L"SoundLounge", origin, size)) {
+  if (!window.Create(L"SoundLounge", size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

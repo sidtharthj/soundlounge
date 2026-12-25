@@ -10,6 +10,7 @@ import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import 'app.dart';
 import 'mixtapes.dart';
+import 'playlists.dart';
 
 /// One song as a row. [onSelect] is the centre button; holding it opens the song's options.
 WheelRow trackRow(App app, Track t, {required VoidCallback onSelect, List<WheelRow> extra = const [], String? detail, Glyph? glyph}) {
@@ -45,22 +46,17 @@ class SongOptions extends StatelessWidget {
         rows: [
           WheelRow('Play next', onSelect: () {
             app.nav.pop();
-            _queue(app, () => app.player.playNext(track), 'Playing next.');
+            app.enqueue(track, next: true);
           }),
           WheelRow('Add to queue', onSelect: () {
             app.nav.pop();
-            _queue(app, () => app.player.addToQueue(track), 'Added to the queue.');
+            app.enqueue(track, next: false);
           }),
           ...songActions(app, track),
           ...extra,
         ],
       ),
     );
-  }
-
-  void _queue(App app, Future<void> Function() act, String done) {
-    if (!app.allowed(track)) return app.nav.say('YouTube is switched off. Turn it on in settings to play this.');
-    app.attempt(act, done: done);
   }
 }
 
@@ -85,9 +81,16 @@ class SongHeading extends StatelessWidget {
 List<WheelRow> songActions(App app, Track t) {
   final source = app.sources.all.where((s) => s.key == t.source).firstOrNull;
   final d = app.library.download(t.id);
+  final credit = WheelRow(t.source == 'file' ? 'File details' : 'Credit and link',
+      chevron: true,
+      onSelect: () => app.nav.push<void>(t.source == 'file' ? 'File details' : 'Credit', (_) => CreditScreen(track: t)));
+  // Spotify's songs may not be kept in our lists or saved, and it gives no similar songs.
+  if (t.source == 'spotify') return [credit];
   return [
     WheelRow(app.library.isLiked(t.id) ? 'Unlike' : 'Like',
         glyph: app.library.isLiked(t.id) ? Glyph.heart : null, onSelect: () => app.like(t)),
+    WheelRow('Add to a playlist',
+        chevron: true, onSelect: () => app.nav.push<void>('Add to a playlist', (_) => PickPlaylist(track: t))),
     WheelRow('Add to a tape', chevron: true, onSelect: () => app.nav.push<void>('Add to a tape', (_) => PickTape(track: t))),
     if (source != null && source.canDownload && app.allowed(t))
       switch (d.status) {
@@ -109,9 +112,7 @@ List<WheelRow> songActions(App app, Track t) {
                     waiting: 'Asking ${source.name} for songs like this one.',
                     empty: '${source.name} has no suggestions for this song.',
                   ))),
-    WheelRow(t.source == 'file' ? 'File details' : 'Credit and link',
-        chevron: true,
-        onSelect: () => app.nav.push<void>(t.source == 'file' ? 'File details' : 'Credit', (_) => CreditScreen(track: t))),
+    credit,
   ];
 }
 
@@ -122,7 +123,7 @@ class CreditScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context), skin = SkinScope.of(context);
-    final isFile = track.source == 'file';
+    final isFile = track.source == 'file', spotify = track.source == 'spotify';
     final link = track.link;
     final uri = link == null || isFile ? null : Uri.tryParse(link);
     final web = uri != null && (uri.scheme == 'https' || uri.scheme == 'http');
@@ -140,8 +141,8 @@ class CreditScreen extends StatelessWidget {
           line('Title', track.title),
           line('Artist', track.artist),
           if (track.album case final a?) line('Album', a),
-          if (!isFile) line('From', app.sourceName(track)),
-          if (!isFile) line('Licence', track.license ?? 'Not stated by ${app.sourceName(track)}'),
+          if (!isFile) line('From', spotify ? 'Spotify' : app.sourceName(track)),
+          if (!isFile && !spotify) line('Licence', track.license ?? 'Not stated by ${app.sourceName(track)}'),
           if (link != null) line(isFile ? 'File' : 'Page', link),
         ]),
       ),

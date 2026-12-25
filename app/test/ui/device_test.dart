@@ -7,12 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soundlounge/core/contracts.dart';
 import 'package:soundlounge/core/models.dart';
 import 'package:soundlounge/device/click_wheel.dart';
+import 'package:soundlounge/device/dithered_art.dart';
 import 'package:soundlounge/device/wheel_list.dart';
 import 'package:soundlounge/screens/now_playing.dart';
+import 'package:soundlounge/screens/settings.dart';
 import 'package:soundlounge/screens/tracks.dart';
 
 import 'fakes.dart';
-import 'shots_test.dart' show screens;
+import 'shots_test.dart' show screens, spotifySongs, youTubeSongs;
 import 'support.dart';
 
 void main() {
@@ -34,7 +36,7 @@ void main() {
     expect(row(t), 2);
     await t.tapAt(ring(t, 0, 0));
     await settle(t);
-    expect(title(r), 'Mixtapes');
+    expect(title(r), 'Playlists');
     await t.tapAt(ring(t, 0, -0.62));
     await settle(t);
     expect(title(r), 'Home');
@@ -73,11 +75,11 @@ void main() {
     final r = Rig()..fill();
     r.player.put(queue: songs, index: 0, status: PlayerStatus.playing);
     await show(t, r);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     }
     await t.pump();
-    expect(row(t), 3);
+    expect(row(t), 4);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(t);
     expect(title(r), 'Liked songs');
@@ -285,23 +287,47 @@ void main() {
     }
   });
 
-  testWidgets('YouTube stays out of the way until it is switched on', (t) async {
+  testWidgets('YouTube is there unless it is switched off', (t) async {
     final r = Rig()..fill();
     await show(t, r);
-    expect(r.app.searchable.map((s) => s.key), ['audius', 'archive']);
-    r.app.play([song(1, 'x', 'y', 10, source: 'youtube')], 0);
-    await settle(t);
-    expect(r.player.state.value.queue, isEmpty);
-    expect(title(r), 'Home');
-    r.library.settings['youtube'] = true;
     expect(r.app.searchable.map((s) => s.key), ['audius', 'archive', 'youtube']);
+    r.app.play(youTubeSongs, 0);
+    await settle(t);
+    expect(r.player.state.value.queue, youTubeSongs);
+    r.library.settings['source'] = 'youtube';
+    unawaited(r.app.nav.push('YouTube', (_) => const YouTubeSetting()));
+    await settle(t);
+    await t.tap(find.text('Switch off'));
+    await settle(t);
+    expect(r.player.state.value.status, PlayerStatus.paused);
+    expect(r.library.settings['source'], 'audius');
+    expect(r.app.searchable.map((s) => s.key), ['audius', 'archive']);
+    r.app.play([youTubeSongs[1]], 0);
+    await settle(t);
+    expect(r.player.state.value.queue, youTubeSongs, reason: 'nothing new was started');
+    expect(r.app.nav.notice.value, startsWith('YouTube is switched off.'));
+  });
+
+  testWidgets('a Spotify cover is whole and untouched, and leads to Spotify', (t) async {
+    final r = Rig()..fill();
+    await show(t, r);
+    await screens['now_spotify']!(t, r);
+    await settle(t);
+    await loadArt(t);
+    expect(find.byType(DitheredArt), findsNothing);
+    expect(find.bySemanticsLabel('Like'), findsNothing);
+    final image = t.widget<Image>(find.byType(Image));
+    expect(image.fit, BoxFit.contain);
+    expect(image.image, isA<MemoryImage>());
+    await t.tap(find.text('Play on Spotify'));
+    await settle(t);
+    expect(r.system.opened, [Uri.parse(spotifySongs[0].link!)]);
   });
 
   testWidgets('trying a skin and going back undoes it', (t) async {
     final r = Rig()..fill();
     await show(t, r);
-    await t.scrollUntilVisible(find.text('Settings'), 60, scrollable: find.byType(Scrollable).last);
-    await t.tap(find.text('Settings'));
+    unawaited(r.app.nav.push('Settings', (_) => const SettingsScreen()));
     await settle(t);
     await t.tap(find.text('Colour'));
     await settle(t);

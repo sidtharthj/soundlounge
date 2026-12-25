@@ -3,7 +3,7 @@
 #ifndef Bundle
   #define Bundle "..\app\build\windows\x64\runner\Release"
 #endif
-#define AppVersion "2.0.0"
+#define AppVersion "2.1.0"
 
 [Setup]
 ; New id on purpose: this is a separate app from the old Sound Lounge 1.x.

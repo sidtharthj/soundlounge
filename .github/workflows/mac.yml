@@ -21,7 +21,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Get Flutter
         run: |
           git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -45,7 +45,7 @@ jobs:
           APP=$(ls -d build/macos/Build/Products/Release/*.app)
           mkdir dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
           hdiutil create -volname SoundLounge -srcfolder dmg -format UDZO SoundLounge-macos.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: SoundLounge-macos

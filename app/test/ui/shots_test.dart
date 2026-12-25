@@ -16,8 +16,19 @@ import 'package:soundlounge/screens/queue.dart';
 import 'package:soundlounge/screens/settings.dart';
 import 'package:soundlounge/screens/tracks.dart';
 
+import '../youtube/fake_stage.dart';
 import 'fakes.dart';
 import 'support.dart';
+
+final youTubeSongs = [
+  song(21, 'Paper lanterns (Official Video)', 'Marlo Finch', 251, source: 'youtube'),
+  song(22, 'Harbour lights and other things we never got round to saying', 'The Quiet Ferry Orchestra', 200, source: 'youtube'),
+  song(23, 'Low tide', 'Sable Coast', 330, source: 'youtube'),
+];
+final spotifySongs = [
+  song(31, 'Harbour lights', 'The Quiet Ferry Orchestra', 341, source: 'spotify', art: 'cover:dawn.jpg'),
+  song(32, 'Low tide', 'Sable Coast', 412, source: 'spotify', art: 'cover:night.jpg'),
+];
 
 typedef Go = Future<void> Function(WidgetTester t, Rig r);
 
@@ -57,6 +68,19 @@ final Map<String, Go> screens = {
     r.player.put(
         status: PlayerStatus.failed,
         failure: const AppFailure(FailureKind.offline, 'Audius could not be reached, so check your internet connection.'));
+  },
+  'now_spotify': (t, r) async {
+    r.player.put(queue: spotifySongs, index: 0, status: PlayerStatus.playing, label: 'Discover');
+    r.player.position.value = const Duration(seconds: 83);
+    r.app.openNowPlaying();
+  },
+  'now_youtube_error': (t, r) async {
+    r.player.put(
+        queue: youTubeSongs,
+        index: 0,
+        status: PlayerStatus.failed,
+        failure: const AppFailure(FailureKind.unavailable, 'The owner lets this song play only on YouTube itself.'));
+    r.app.openNowPlaying();
   },
   'options': (t, r) async {
     playing(r);
@@ -129,6 +153,27 @@ void main() {
         await screens[s]!(t, r);
         await settle(t);
         await shoot(t, '${s}_$name');
+        expect(t.takeException(), isNull);
+      });
+    }
+  }
+
+  for (final (name, size, dpr) in const [
+    ('', Size(420, 800), 2.0),
+    ('_330x620', Size(330, 620), 2.0),
+    ('_360x640', Size(360, 640), 2.0),
+    ('_915x412', Size(915, 412), 2.0),
+    ('_1280x800', Size(1280, 800), 1.0),
+  ]) {
+    for (final s in const ['now', 'liked']) {
+      testWidgets('picture of YouTube on $s$name', (t) async {
+        final r = Rig(youtube: FakeStage())..fill();
+        r.player.put(queue: youTubeSongs, index: 1, status: PlayerStatus.playing, label: 'Search: hits');
+        r.player.position.value = const Duration(seconds: 83);
+        await show(t, r, size: size, dpr: dpr);
+        s == 'now' ? r.app.openNowPlaying() : await open('Liked songs', const LikedScreen())(t, r);
+        await settle(t);
+        await shoot(t, 'yt_$s$name');
         expect(t.takeException(), isNull);
       });
     }

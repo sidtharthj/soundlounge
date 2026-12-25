@@ -30,6 +30,8 @@ class LocalLibrary extends ChangeNotifier implements Library {
     _likedStore = JsonStore(_dir, 'liked', () => tracks(_liked), isValid: list);
     _recentStore = JsonStore(_dir, 'recent', () => tracks(_recent), isValid: list);
     _filesStore = JsonStore(_dir, 'files', () => tracks(_files), isValid: list);
+    _playlistsStore =
+        JsonStore(_dir, 'playlists', () => [for (final l in _playlists) playlistToJson(l)], isValid: list);
     _tapesStore = JsonStore(_dir, 'mixtapes', () => [for (final m in _tapes) tapeToJson(m)], isValid: list);
     _settingsStore = JsonStore(_dir, 'settings', () => _settings, isValid: (x) => x is Map);
     _downloadsStore = JsonStore(_dir, 'downloads', () => _downloads.toJson(), isValid: list);
@@ -48,16 +50,17 @@ class LocalLibrary extends ChangeNotifier implements Library {
   static const _maxBackup = 50 * 1024 * 1024;
 
   final Directory _dir;
-  late final JsonStore _likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore, _downloadsStore;
+  late final JsonStore _likedStore, _recentStore, _filesStore, _playlistsStore, _tapesStore, _settingsStore, _downloadsStore;
   late final DownloadQueue _downloads;
   List<JsonStore> get _stores =>
-      [_likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore, _downloadsStore];
+      [_likedStore, _recentStore, _filesStore, _playlistsStore, _tapesStore, _settingsStore, _downloadsStore];
 
   // Lists are replaced, never changed in place, so callers can hold on to what a getter returned.
   List<Track> _liked = const [];
   Set<String> _likedIds = const {};
   List<Track> _recent = const [];
   List<Track> _files = const [];
+  List<Playlist> _playlists = const [];
   List<Mixtape> _tapes = const [];
   Map<String, Object> _settings = {};
 
@@ -88,6 +91,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
     _setLiked(await _loadList(_likedStore, storedTrack));
     _recent = await _loadList(_recentStore, storedTrack);
     _files = await _loadList(_filesStore, storedTrack);
+    _playlists = await _loadList(_playlistsStore, (x) => playlistFromJson(x, storedTrack));
     _tapes = await _loadList(_tapesStore, (x) => tapeFromJson(x, storedTrack));
 
     final settings = await _settingsStore.load();
@@ -161,6 +165,14 @@ class LocalLibrary extends ChangeNotifier implements Library {
     }
   }
 
+  /// Spotify's data may not be kept here for good, and its songs may not share a list with others.
+  static void _refuseSpotify(Iterable<Track> tracks) {
+    if (tracks.any((t) => t.source == 'spotify')) {
+      throw const AppFailure(FailureKind.storage,
+          'Spotify songs cannot be kept in your own lists. They stay in the Spotify section.');
+    }
+  }
+
   // Likes and history
 
   @override
@@ -175,20 +187,75 @@ class LocalLibrary extends ChangeNotifier implements Library {
   }
 
   @override
-  Future<void> toggleLike(Track t) {
+  Future<void> toggleLike(Track t) async {
+    if (!isLiked(t.id)) _refuseSpotify([t]);
     _setLiked(isLiked(t.id) ? [..._liked.where((x) => x != t)] : [t, ..._liked]);
     _notify();
-    return _likedStore.save();
+    await _likedStore.save();
   }
 
   @override
   List<Track> get recent => _recent;
 
   @override
-  Future<void> addRecent(Track t) {
+  Future<void> addRecent(Track t) async {
+    _refuseSpotify([t]);
     _recent = List.unmodifiable([t, ..._recent.where((x) => x != t)].take(maxRecent));
     _notify();
-    return _recentStore.save();
+    await _recentStore.save();
+  }
+
+  // Playlists
+
+  @override
+  List<Playlist> get playlists => _playlists;
+
+  @override
+  Playlist? playlist(String id) => _playlists.where((l) => l.id == id).firstOrNull;
+
+  @override
+  Future<Playlist> createPlaylist(String title, {List<Track> tracks = const []}) async {
+    _refuseSpotify(tracks);
+    final list = _tidy(Playlist(id: _newId(), title: title, createdAt: DateTime.now(), tracks: tracks));
+    _playlists = _byAge([list, ..._playlists], (l) => (l.id, l.createdAt));
+    _notify();
+    await _playlistsStore.save();
+    return list;
+  }
+
+  /// A song that is in there twice is kept once, at its first place.
+  @override
+  Future<void> savePlaylist(Playlist p) async {
+    _refuseSpotify(p.tracks);
+    final at = _playlists.indexWhere((l) => l.id == p.id);
+    if (at < 0) throw _noPlaylist;
+    _playlists = List.unmodifiable([..._playlists]..[at] = _tidy(p));
+    _notify();
+    await _playlistsStore.save();
+  }
+
+  @override
+  Future<void> deletePlaylist(String id) async {
+    if (playlist(id) == null) return;
+    _playlists = List.unmodifiable(_playlists.where((l) => l.id != id));
+    _notify();
+    await _playlistsStore.save();
+  }
+
+  @override
+  Future<bool> addToPlaylist(String id, Track t) async {
+    _refuseSpotify([t]);
+    final list = playlist(id) ?? (throw _noPlaylist);
+    if (list.tracks.contains(t)) return false;
+    await savePlaylist(list.copyWith(tracks: [...list.tracks, t]));
+    return true;
+  }
+
+  static const _noPlaylist = AppFailure(FailureKind.storage, 'That playlist no longer exists.');
+
+  static Playlist _tidy(Playlist l) {
+    final title = cleanText(l.title).trim();
+    return l.copyWith(title: title.isEmpty ? 'Untitled playlist' : title, tracks: List.unmodifiable({...l.tracks}));
   }
 
   // Mixtapes
@@ -203,7 +270,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
   Future<Mixtape> createMixtape(
       {required String title, int minutes = 60, int labelColor = 0, String note = ''}) async {
     final tape = Mixtape(
-      id: _newTapeId(),
+      id: _newId(),
       createdAt: DateTime.now(),
       title: title.trim().isEmpty ? 'Untitled tape' : title.trim(),
       minutes: minutes,
@@ -222,7 +289,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
     if (problem != null) throw AppFailure(FailureKind.storage, problem);
     final own = m.copyWith(sideA: List.unmodifiable(m.sideA), sideB: List.unmodifiable(m.sideB));
     final at = _tapes.indexWhere((x) => x.id == m.id);
-    _tapes = at < 0 ? _byAge([own, ..._tapes]) : List.unmodifiable([..._tapes]..[at] = own);
+    _tapes = at < 0 ? _byAge([own, ..._tapes], _tapeAge) : List.unmodifiable([..._tapes]..[at] = own);
     _notify();
     await _tapesStore.save();
   }
@@ -258,24 +325,27 @@ class LocalLibrary extends ChangeNotifier implements Library {
 
   @override
   Future<Mixtape> importShareCode(String code) async {
-    final tape = decodeShareCode(code, id: _newTapeId(), createdAt: DateTime.now());
+    final tape = decodeShareCode(code, id: _newId(), createdAt: DateTime.now());
     await saveMixtape(tape);
     return tape;
   }
 
-  static String _newTapeId() {
+  static String _newId() {
     final random = Random.secure();
     return [for (var i = 0; i < 16; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
   }
 
   /// Newest first; equal times keep their order.
-  static List<Mixtape> _byAge(List<Mixtape> tapes) {
-    final order = {for (final (i, m) in tapes.indexed) m.id: i};
-    return List.unmodifiable([...tapes]..sort((a, b) {
-        final age = b.createdAt.compareTo(a.createdAt);
-        return age != 0 ? age : order[a.id]! - order[b.id]!;
+  static List<T> _byAge<T>(List<T> items, (String, DateTime) Function(T) of) {
+    final order = {for (final (i, x) in items.indexed) of(x).$1: i};
+    return List.unmodifiable([...items]..sort((a, b) {
+        final ((idA, madeA), (idB, madeB)) = (of(a), of(b));
+        final age = madeB.compareTo(madeA);
+        return age != 0 ? age : order[idA]! - order[idB]!;
       }));
   }
+
+  static (String, DateTime) _tapeAge(Mixtape m) => (m.id, m.createdAt);
 
   // The user's own files. They are only ever opened for reading.
 
@@ -338,6 +408,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
     _files = update(_files, _filesStore);
     _setLiked(update(_liked, _likedStore));
     _recent = update(_recent, _recentStore);
+    _playlists = List.unmodifiable(_playlists.map((l) => l.copyWith(tracks: update(l.tracks, _playlistsStore))));
     _tapes = List.unmodifiable(_tapes.map((m) {
       final changed = m.copyWith(sideA: update(m.sideA, _tapesStore), sideB: update(m.sideB, _tapesStore));
       return whyNotATape(changed) == null ? changed : m;
@@ -351,7 +422,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
   /// does not last. These copies belong to the app.
   static const importedFolder = 'imported';
 
-  /// Likes and tapes keep their entry, which plays again once the same file is added back.
+  /// Likes, playlists and tapes keep their entry, which plays again once the same file is added back.
   /// Only a copy made by this app is deleted, never the user's own file.
   @override
   Future<void> removeFile(String trackId) async {
@@ -429,11 +500,12 @@ class LocalLibrary extends ChangeNotifier implements Library {
         'version': JsonStore.schemaVersion,
         'liked': [for (final t in _liked) t.toJson()],
         'recent': [for (final t in _recent) t.toJson()],
+        'playlists': [for (final l in _playlists) playlistToJson(l)],
         'mixtapes': [for (final m in _tapes) tapeToJson(m)],
         'settings': _settings,
       });
 
-  /// What is already here wins: tapes with the same id and settings that were set stay as they are,
+  /// What is already here wins: playlists and tapes with the same id and settings that were set stay as they are,
   /// and imported likes and history go after the existing ones. Importing twice changes nothing.
   @override
   Future<void> importBackup(String json) async {
@@ -442,6 +514,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
       throw const AppFailure(FailureKind.badLink, 'This file is too large to be a backup. Nothing was changed.');
     }
     final List<Track> liked, recent;
+    final List<Playlist> playlists;
     final List<Mixtape> tapes;
     final Map<String, Object> settings;
     try {
@@ -453,6 +526,11 @@ class LocalLibrary extends ChangeNotifier implements Library {
       }
       liked = [for (final t in j['liked'] as List) foreignTrack(t)];
       recent = [for (final t in j['recent'] as List) foreignTrack(t)];
+      // Backups made before there were playlists do not have this part.
+      playlists = [
+        for (final l in j['playlists'] as List? ?? const []) _tidy(playlistFromJson(l, foreignTrack)),
+      ];
+      if (playlists.any((l) => l.id.isEmpty)) throw const FormatException('playlist without id');
       tapes = [for (final m in j['mixtapes'] as List) tapeFromJson(m, foreignTrack)];
       for (final m in tapes) {
         final problem = whyNotATape(m);
@@ -471,9 +549,13 @@ class LocalLibrary extends ChangeNotifier implements Library {
     _tapes = _byAge({
       for (final m in tapes) m.id: m,
       for (final m in _tapes) m.id: m,
-    }.values.toList());
+    }.values.toList(), _tapeAge);
+    _playlists = _byAge({
+      for (final l in playlists) l.id: l,
+      for (final l in _playlists) l.id: l,
+    }.values.toList(), (l) => (l.id, l.createdAt));
     _settings = {...settings, ..._settings};
     _notify();
-    await Future.wait([_likedStore, _recentStore, _tapesStore, _settingsStore].map((s) => s.save()));
+    await Future.wait([_likedStore, _recentStore, _playlistsStore, _tapesStore, _settingsStore].map((s) => s.save()));
   }
 }

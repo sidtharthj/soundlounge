@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../core/contracts.dart';
 import '../core/models.dart';
+import '../desktop/desktop_window.dart';
 import '../device/device_nav.dart';
 import '../device/device_shell.dart';
 import '../device/feedback.dart';
@@ -37,7 +38,7 @@ class DeviceApp extends StatelessWidget {
                 },
                 child: child!,
               ),
-              child: DeviceShell(input: app.input, player: app.player),
+              child: DeviceShell(input: app.input, player: app.player, housing: desktopHousing),
             ),
           ),
         ),
@@ -129,7 +130,7 @@ class _StartScreenState extends State<StartScreen> {
 
   @override
   Widget build(BuildContext context) =>
-      _Frame(child: _Skinned(skin: Skin.all.first, child: DeviceShell(input: _input, player: _player)));
+      _Frame(child: _Skinned(skin: Skin.all.first, child: DeviceShell(input: _input, player: _player, housing: desktopHousing)));
 }
 
 class _SilentPlayer implements Player {
