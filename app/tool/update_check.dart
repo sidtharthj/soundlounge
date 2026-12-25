@@ -39,6 +39,8 @@ Future<void> main() async {
   final again = _log != null && File(_log!).existsSync() && File(_log!).readAsStringSync().contains('CHECK installing');
   runApp(real.Root(start: () async {
     final app = await real.compose();
+    // The app's own updater shares the folder, and would empty it: for that one, nothing is newer.
+    await app.library.setSetting('updateLook', false);
     unawaited(Future<void>.delayed(const Duration(seconds: 3), () async {
       if (again) return _say('ok opened again from ${Platform.resolvedExecutable}\nCHECK done');
       final server = Platform.environment['SOUNDLOUNGE_RELEASE'];

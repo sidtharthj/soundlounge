@@ -39,6 +39,7 @@ jobs:
           APP=$(ls -d build/macos/Build/Products/Release/*.app)
           "$APP/Contents/MacOS/"* > music.txt 2>&1 &
           for i in $(seq 1 24); do sleep 5; screencapture -x "music$(printf %02d $i).png"; grep -q '^CHECK done' music.txt && break; done
+          kill $! || true
           grep '^CHECK' music.txt
           ! grep -q '^CHECK FAILED' music.txt
           grep -q '^CHECK done' music.txt
@@ -50,10 +51,10 @@ jobs:
           "$APP/Contents/MacOS/"* > update.txt 2>&1 &
           for i in $(seq 1 24); do sleep 5; ls -d /Volumes/SoundLounge*/*.app 2>/dev/null && break; done
           sleep 8; screencapture -x update.png
-          grep '^CHECK' update.txt
-          ! grep -q '^CHECK FAILED' update.txt
+          grep 'CHECK installing' update.txt
+          if grep 'CHECK FAILED' update.txt; then exit 1; fi
           ls -d /Volumes/SoundLounge*/*.app
-          ! pgrep -fl "Contents/MacOS" | grep -i soundlounge
+          if pgrep -fl 'SoundLounge.app/Contents/MacOS'; then echo 'It is still open'; exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

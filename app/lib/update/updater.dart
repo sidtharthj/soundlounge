@@ -175,7 +175,7 @@ class Updater {
       state.value = identical(_fetching, client)
           ? UpdateState(UpdateStep.failed, next: next, failure: switch (e) {
               _Damaged() => const AppFailure(FailureKind.unavailable, 'The download was damaged on the way, so try again.'),
-              FileSystemException() => AppFailure(FailureKind.storage, 'There is not enough space for the update.', e),
+              FileSystemException() => AppFailure(FailureKind.storage, 'The update could not be saved. Check that there is enough free space.', e),
               _ => errorFailure(_service, e),
             })
           : UpdateState(UpdateStep.found, next: next);
