@@ -12,3 +12,12 @@ desktop.ini
 *.log
 .env
 .env.*
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.p8
+*.mobileprovision
+*.provisionprofile

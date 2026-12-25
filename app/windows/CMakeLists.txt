@@ -34,6 +34,11 @@ add_definitions(-DUNICODE -D_UNICODE)
 # webview_all_windows still uses the coroutines from before C++20.
 add_definitions(-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 
+# Calls through overwritten pointers end the program instead of running what they lead to. /CETCOMPAT is
+# left out: Flutter's own library is not marked for it. ASLR and DEP are the linker's defaults.
+add_compile_options("$<$<NOT:$<CONFIG:Debug>>:/guard:cf>")
+add_link_options("$<$<NOT:$<CONFIG:Debug>>:/guard:cf>")
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
@@ -53,6 +58,7 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
+target_compile_options(${BINARY_NAME} PRIVATE /sdl)
 
 
 # Generated plugin build rules, which manage building the plugins and adding

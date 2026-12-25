@@ -1,4 +1,4 @@
-/// The app as an object on the desktop: where it lies, dragging, tray. Windows and macOS only.
+/// The app as an object on the desktop: where it lies, dragging, tray, and filling the screen. Windows and macOS only.
 /// What it looks like without its frame is up to windows/runner/device_frame.cpp and
 /// macos/Runner/MainFlutterWindow.swift, which also know the smallest size.
 library;
@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' show AppExitResponse, AppExitType;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
@@ -68,6 +69,49 @@ Rect roomFor(Rect now, Size least, Rect screen) {
       start(now.center.dy, h, screen.top, screen.bottom), w, h);
 }
 
+/// The device's size while something needs more room, as signing in does on macOS.
+class SpareRoom {
+  /// What is needed at the moment. It may be asked for while the device fills the screen, and counts afterwards.
+  Size? least;
+
+  /// Where the device lay before it was enlarged.
+  Rect? before;
+
+  /// Where a device at [now] has to go. Null: it stays.
+  Rect? next(Rect now, List<Rect> screens) {
+    final least = this.least, before = this.before;
+    if (least == null) {
+      this.before = null;
+      return before;
+    }
+    if (before != null || screens.isEmpty) return null;
+    final room = roomFor(now, least, screens.firstWhere((s) => s.contains(now.center), orElse: () => screens.first));
+    if (room.size == now.size) return null;
+    this.before = now;
+    return room;
+  }
+}
+
+/// Where a device that last lay at [spot] belongs on what is left of the [screens]. Null: it is there already.
+Rect? placeAfterBig(Rect now, Rect spot, List<Rect> screens) {
+  bool same(Rect a, Rect b) => (a.topLeft - b.topLeft).distance < 2 && (a.bottomRight - b.bottomRight).distance < 2;
+  final onScreen = placeOnScreens('${spot.left},${spot.top},${spot.width},${spot.height}', screens);
+  if (onScreen == null && screens.isNotEmpty) {
+    // Its screen is gone.
+    return Alignment.center.inscribe(spot.size, screens.first);
+  }
+  return onScreen == null || same(now, onScreen) ? null : onScreen;
+}
+
+/// macOS changes the size and says [fullScreen] at slightly different moments. The size decides, so that the
+/// layout changes with it: [pocket] is the size the device had before.
+bool isBigOnMac(Size now, {required bool fullScreen, required Size? pocket, required List<Size> screens}) {
+  bool like(Size a) => (a.width - now.width).abs() < 2 && (a.height - now.height).abs() < 2;
+  if (pocket != null && like(pocket)) return false;
+  // Beside a camera in the screen, a strip at the top stays free.
+  return fullScreen || screens.any((s) => now.width >= s.width - 1 && now.height >= s.height * 0.93);
+}
+
 /// Whether closing the window should leave the music on. YouTube's player stops when it is hidden.
 bool keepsPlaying(PlayerSnapshot s) =>
     (s.status == PlayerStatus.playing || s.status == PlayerStatus.loading) && !(s.current?.isYouTube ?? false);
@@ -75,8 +119,9 @@ bool keepsPlaying(PlayerSnapshot s) =>
 /// Version 2.1 started much larger and remembered that as 'windowPlace', which is left alone.
 const _placeKey = 'windowSpot';
 
-class DesktopWindow implements Housing {
+class DesktopWindow with WidgetsBindingObserver implements Housing {
   DesktopWindow(this._window) {
+    WidgetsBinding.instance.addObserver(this);
     // Starting usually takes less than this. When it does not, the starting screen is worth seeing.
     _late = Timer(const Duration(milliseconds: 1500), _show);
   }
@@ -89,8 +134,11 @@ class DesktopWindow implements Housing {
   late final native.Menu _menu = _buildMenu(tray: false);
   Timer? _place, _hiding;
 
-  /// Where the window goes back to after [enlarge].
-  Rect? _before;
+  final SpareRoom _spare = SpareRoom();
+  Rect? _enlarged;
+
+  /// Where the device lies, or lay before it filled the screen. This is what gets remembered.
+  Rect? _spot;
   bool _shown = false;
 
   void _show() {
@@ -109,7 +157,8 @@ class DesktopWindow implements Housing {
     try {
       final place = placeOnScreens(app.library.setting(_placeKey, ''), _screens());
       if (place != null && !_shown) _moveTo(place);
-      _window.isAlwaysOnTop = app.library.setting('onTop', false);
+      _spot = _bounds;
+      _window.isAlwaysOnTop = _onTop;
       // The manager's own events come too late to keep a window from closing.
       _window.addListener(_onWindow);
       AppLifecycleListener(onExitRequested: () async {
@@ -131,6 +180,11 @@ class DesktopWindow implements Housing {
           Rect.fromLTWH(d.workArea.x, d.workArea.y, d.workArea.width, d.workArea.height),
       ];
 
+  Rect get _bounds {
+    final b = _window.bounds;
+    return Rect.fromLTWH(b.x, b.y, b.width, b.height);
+  }
+
   void _moveTo(Rect r) =>
       _window.bounds = native.Rectangle(x: r.left, y: r.top, width: r.width, height: r.height);
 
@@ -144,8 +198,10 @@ class DesktopWindow implements Housing {
   void _onWindow(native.WindowEvent e) {
     switch (e) {
       case native.WindowMovedEvent() || native.WindowResizedEvent():
-        _place?.cancel();
-        _place = Timer(const Duration(milliseconds: 600), _savePlace);
+        _notePlace();
+      case native.WindowEnteredFullScreenEvent() || native.WindowExitedFullScreenEvent():
+        _became(_window.isFullScreen);
+        _settle(null);
       case native.WindowCloseRequestedEvent(:final request):
         final app = _app;
         if (app != null && keepsPlaying(app.player.state.value) && request.cancel()) {
@@ -157,11 +213,24 @@ class DesktopWindow implements Housing {
     }
   }
 
+  bool get _loose =>
+      _spare.before == null && !_big.value && !_filling && _window.isVisible && !_window.isMinimized;
+
+  void _notePlace() {
+    if (_app == null || !_loose) return;
+    // On macOS it may be on its way to filling the screen.
+    if (Platform.isWindows) _spot = _bounds;
+    _place?.cancel();
+    _place = Timer(const Duration(milliseconds: 600), _savePlace);
+  }
+
   void _savePlace() {
-    final app = _app;
-    if (app == null || _before != null || !_window.isVisible || _window.isMinimized) return;
-    final r = _window.bounds;
-    final place = [r.x, r.y, r.width, r.height].map((v) => v.toStringAsFixed(1)).join(',');
+    _place?.cancel();
+    _place = null;
+    if (_loose) _spot = _bounds;
+    final app = _app, r = _spot;
+    if (app == null || r == null) return;
+    final place = [r.left, r.top, r.width, r.height].map((v) => v.toStringAsFixed(1)).join(',');
     app.library.setSetting(_placeKey, place).ignore();
   }
 
@@ -188,6 +257,7 @@ class DesktopWindow implements Housing {
   void _leave() {
     _late.cancel();
     _hiding?.cancel();
+    if (_place != null) _savePlace();
     _tray?.dispose();
     _tray = null;
     _window.hide();
@@ -198,39 +268,139 @@ class DesktopWindow implements Housing {
     unawaited(ServicesBinding.instance.exitApplication(AppExitType.cancelable));
   }
 
+  bool get _onTop => _app?.library.setting('onTop', false) ?? false;
+
   void _toggleOnTop() {
-    _window.isAlwaysOnTop = !_window.isAlwaysOnTop;
-    _app?.library.setSetting('onTop', _window.isAlwaysOnTop).ignore();
+    final on = !_onTop;
+    _app?.library.setSetting('onTop', on).ignore();
+    // Filling the screen, it would lie over whatever one switches to. Macs see to that themselves.
+    _window.isAlwaysOnTop = on && !(Platform.isWindows && _big.value);
     _refresh();
   }
 
-  @override
-  void drag() => _window.startDragging();
+  (DateTime, Rect)? _pressed;
 
   @override
-  void minimise() => _window.minimize();
+  void drag() {
+    // Twice in the same place, as on any title bar.
+    final now = DateTime.now(), at = _bounds, last = _pressed;
+    if (last != null && at == last.$2 && now.difference(last.$1).inMilliseconds < 400) {
+      _pressed = null;
+      return toggleBig();
+    }
+    _pressed = (now, at);
+    if (!_big.value) _window.startDragging();
+  }
+
+  @override
+  void minimise() {
+    // macOS keeps windows that fill the screen from being minimised.
+    if (Platform.isMacOS && _window.isFullScreen) {
+      _minimiseLater = true;
+      _window.isFullScreen = false;
+    } else {
+      _window.minimize();
+    }
+  }
+
+  bool _minimiseLater = false;
 
   @override
   void close() => _window.close();
 
+  final ValueNotifier<bool> _big = ValueNotifier(false);
+  @override
+  ValueListenable<bool> get big => _big;
+
+  static const _runner = MethodChannel('soundlounge/window');
+
+  /// Only asks for it. [big] follows once the window has its new size, whoever changed it.
+  @override
+  void toggleBig() {
+    if (_place != null) _savePlace();
+    if (Platform.isMacOS) {
+      _window.isFullScreen = !_window.isFullScreen;
+    } else {
+      _runner.invokeMethod<void>('big', !_big.value).catchError((Object e) => debugPrint('No other size: $e'));
+    }
+  }
+
+  void _toggleFromMenu() {
+    if (!_window.isVisible || _window.isMinimized) _show();
+    toggleBig();
+  }
+
+  /// Whether the window fills the screen right now, or is about to. [big] may be a moment behind.
+  bool get _filling {
+    final now = _bounds.size;
+    if (Platform.isWindows) return _window.isMaximized || _drawnAhead(now);
+    return isBigOnMac(now,
+        fullScreen: _window.isFullScreen, pocket: (_spare.before == null ? _spot : _enlarged)?.size, screens: _wholeScreens());
+  }
+
+  static List<Size> _wholeScreens() => [
+        for (final d in native.DisplayManager.instance.getAll()) Size(d.size.width, d.size.height),
+      ];
+
+  /// On Windows the picture gets its large size before the window, see SetBig in windows/runner/flutter_window.cpp.
+  static bool _drawnAhead(Size window) {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final picture = view.physicalSize / view.devicePixelRatio;
+    return picture.width > window.width + 2 &&
+        _wholeScreens().any((s) => (picture.width - s.width).abs() < 2 && (picture.height - s.height).abs() < 2);
+  }
+
+  /// Before the first picture in the new size, so that no picture shows one layout in the other's size.
+  @override
+  void didChangeMetrics() {
+    // Out of sight it has no size, and comes back as it was.
+    if (_window.isMinimized) return;
+    _became(_filling);
+  }
+
+  void _became(bool big) {
+    if (big == _big.value) return;
+    _big.value = big;
+    _refresh();
+    // Windows is still in the middle of changing the size. macOS says when it is done.
+    final spot = _spot;
+    if (Platform.isWindows) Timer.run(() => _settle(spot));
+  }
+
+  /// Windows puts it back at [spot] too, but not where a screen or its scaling changed meanwhile.
+  void _settle(Rect? spot) {
+    if (_app == null) return;
+    if (Platform.isWindows) _window.isAlwaysOnTop = _onTop && !_big.value;
+    if (_big.value) return;
+    if (spot != null && _spare.before == null && !_window.isMinimized) {
+      final place = placeAfterBig(_bounds, spot, _screens());
+      if (place != null) _moveTo(place);
+    }
+    _fit();
+    if (_minimiseLater) {
+      _minimiseLater = false;
+      _window.minimize();
+    }
+  }
+
   @override
   void enlarge(Size least) {
-    if (_before != null) return;
-    final b = _window.bounds, now = Rect.fromLTWH(b.x, b.y, b.width, b.height), screens = _screens();
-    if (screens.isEmpty) return;
-    final screen = screens.firstWhere((s) => s.contains(now.center), orElse: () => screens.first);
-    final room = roomFor(now, least, screen);
-    if (room.size == now.size) return;
-    _before = now;
-    _moveTo(room);
+    _spare.least = least;
+    _fit();
   }
 
   @override
   void shrinkBack() {
-    final before = _before;
-    if (before == null) return;
-    _before = null;
-    _moveTo(before);
+    _spare.least = null;
+    _fit();
+  }
+
+  void _fit() {
+    if (_big.value) return;
+    final place = _spare.next(_bounds, _screens());
+    if (place == null) return;
+    _enlarged = _spare.before == null ? null : place;
+    _moveTo(place);
   }
 
   @override
@@ -303,6 +473,7 @@ class DesktopWindow implements Housing {
     final previous = add('Previous', () => run(player.previous));
     menu.addSeparator();
     if (tray) add('Show SoundLounge', _show);
+    final size = add('Full screen', _toggleFromMenu);
     final onTop = add('Always on top', _toggleOnTop, check: true);
     if (!tray) add('Minimise', minimise);
     menu.addSeparator();
@@ -315,7 +486,8 @@ class DesktopWindow implements Housing {
         ..isEnabled = loaded;
       next.isEnabled = loaded;
       previous.isEnabled = loaded;
-      onTop.state = _window.isAlwaysOnTop ? native.MenuItemState.checked : native.MenuItemState.unchecked;
+      size.label = _big.value ? 'Pocket size' : 'Full screen';
+      onTop.state = _onTop ? native.MenuItemState.checked : native.MenuItemState.unchecked;
     }
 
     refresh();

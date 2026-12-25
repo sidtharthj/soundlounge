@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -73,9 +74,10 @@ class DotScreen extends StatelessWidget {
                         spot: spot,
                         height: spot == null || spot.docked ? 0 : spot.frame.height / s,
                         child: Stack(fit: StackFit.expand, children: [
-                          DevicePages(nav: nav),
+                          // Keyed, like the picture below, to move to the stereo and back with all that is in it.
+                          DevicePages(key: GlobalObjectKey(nav), nav: nav),
                           if (spot?.room != StageRoom.bare)
-                            Align(alignment: Alignment.bottomCenter, child: _Notice(nav: nav, lines: _noticeLines(spot))),
+                            Align(alignment: Alignment.bottomCenter, child: NoticeBar(nav: nav, lines: _noticeLines(spot))),
                         ]),
                       ),
                     ),
@@ -84,13 +86,13 @@ class DotScreen extends StatelessWidget {
                 ),
               ),
             ),
-            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _GlassPainter(skin, dpr)))),
+            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: GlassPainter(skin, dpr)))),
             // Outside the enlarged content and above the glass, so that nothing is ever drawn over it.
             if (stage != null && showing)
               Positioned.fromRect(
                 key: const ValueKey('youtube'),
                 rect: spot?.frame ?? Rect.zero,
-                child: StageView(stage: stage, spot: spot, player: player, nav: nav),
+                child: StageView(key: GlobalObjectKey(stage), stage: stage, spot: spot, player: player, nav: nav),
               ),
           ]);
         }),
@@ -106,22 +108,68 @@ class DotScreen extends StatelessWidget {
       };
 }
 
-class _GlassPainter extends CustomPainter {
-  _GlassPainter(this.skin, this.dpr);
+/// A display of the stereo: the same glass and dots, with [child] enlarged by [scale].
+class DotPanel extends StatelessWidget {
+  const DotPanel({super.key, required this.scale, required this.child});
+  final double scale;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = SkinScope.of(context), dpr = MediaQuery.devicePixelRatioOf(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: ColoredBox(
+        color: skin.bg,
+        child: LayoutBuilder(
+          builder: (context, box) => Stack(fit: StackFit.expand, children: [
+            FittedBox(
+              fit: BoxFit.fill,
+              child: SizedBox(
+                width: box.maxWidth / scale,
+                height: box.maxHeight / scale,
+                child: DotScale(scale: dpr * scale, child: child),
+              ),
+            ),
+            IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: GlassPainter(skin, dpr)))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The screen's grid of dots, and the shadow its rim throws on it.
+class GlassPainter extends CustomPainter {
+  GlassPainter(this.skin, this.dpr);
   final Skin skin;
   final double dpr;
+
+  /// One dot with its two lines, for the last colour and size asked for.
+  static (Color, int, ui.Image)? _dot;
+  static ui.Image _dotOf(Color ink, int pitch) {
+    if (_dot case (final c, final n, final i) when c == ink && n == pitch) return i;
+    final rec = ui.PictureRecorder(), n = pitch.toDouble();
+    final line = Paint()
+      ..isAntiAlias = false
+      ..color = ink.withValues(alpha: 0.035);
+    Canvas(rec)
+      ..drawRect(Rect.fromLTWH(0, 0, 1, n), line)
+      ..drawRect(Rect.fromLTWH(0, 0, n, 1), line);
+    final p = rec.endRecording(), image = p.toImageSync(pitch, pitch);
+    p.dispose();
+    _dot = (ink, pitch, image);
+    return image;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final px = 1 / dpr, pitch = (3 * dpr).round() / dpr;
-    final grid = Paint()
-      ..isAntiAlias = false
-      ..color = skin.ink.withValues(alpha: 0.035);
-    for (var x = 0.0; x < size.width; x += pitch) {
-      canvas.drawRect(Rect.fromLTWH(x, 0, px, size.height), grid);
-    }
-    for (var y = 0.0; y < size.height; y += pitch) {
-      canvas.drawRect(Rect.fromLTWH(0, y, size.width, px), grid);
-    }
+    canvas.drawRect(
+        Offset.zero & size,
+        Paint()
+          ..shader = ImageShader(_dotOf(skin.ink, (3 * dpr).round()), TileMode.repeated, TileMode.repeated,
+              Matrix4.diagonal3Values(1 / dpr, 1 / dpr, 1).storage,
+              filterQuality: FilterQuality.none));
     void shade(Rect r, Alignment from, Alignment to, double alpha) => canvas.drawRect(
         r,
         Paint()
@@ -134,16 +182,19 @@ class _GlassPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlassPainter o) => o.skin != skin || o.dpr != dpr;
+  bool shouldRepaint(GlassPainter o) => o.skin != skin || o.dpr != dpr;
 }
 
 class StatusStrip extends StatelessWidget {
-  const StatusStrip({super.key, required this.nav, required this.player, this.song});
+  const StatusStrip({super.key, required this.nav, required this.player, this.song, this.brief = false});
   final DeviceNav nav;
   final Player player;
 
   /// Shown in place of the page's title, as are notices, when the picture leaves no other room for them.
   final String? song;
+
+  /// Leaves out what the stereo shows on a display of its own.
+  final bool brief;
 
   /// Fixed, so that whatever lies over the screen knows where the page begins.
   static double heightFor(TextScaler text) => math.max(34, (text.scale(18) * 1.15).ceilToDouble() + 13);
@@ -174,43 +225,47 @@ class StatusStrip extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        ValueListenableBuilder(
-          valueListenable: player.sleepRemaining,
-          builder: (_, left, _) => left == null
-              ? const SizedBox()
-              : Semantics(
-                  label: 'Sleep timer, ${left.inMinutes + 1} minutes left',
-                  child: Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.moon, color: skin.ink)),
+        if (!brief) ...[
+          ValueListenableBuilder(
+            valueListenable: player.sleepRemaining,
+            builder: (_, left, _) => left == null
+                ? const SizedBox()
+                : Semantics(
+                    label: 'Sleep timer, ${left.inMinutes + 1} minutes left',
+                    child: Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.moon, color: skin.ink)),
+                  ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: player.state,
+            builder: (_, s, _) => switch (s.status) {
+              PlayerStatus.playing || PlayerStatus.loading => Semantics(
+                  label: 'Playing',
+                  child: Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.play, color: skin.accent)),
                 ),
-        ),
-        ValueListenableBuilder(
-          valueListenable: player.state,
-          builder: (_, s, _) => switch (s.status) {
-            PlayerStatus.playing || PlayerStatus.loading => Semantics(
-                label: 'Playing',
-                child: Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.play, color: skin.accent)),
-              ),
-            PlayerStatus.paused => Semantics(
-                label: 'Paused',
-                child: Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.pause, color: skin.ink)),
-              ),
-            _ => const SizedBox(),
-          },
-        ),
-        _Clock(style: style),
+              PlayerStatus.paused => Semantics(
+                  label: 'Paused',
+                  child: Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.pause, color: skin.ink)),
+                ),
+              _ => const SizedBox(),
+            },
+          ),
+        ],
+        // The stereo has the time in large figures while nothing plays.
+        if (!brief || player.state.value.current != null) DeviceClock(style: style),
       ]),
     );
   }
 }
 
-class _Clock extends StatefulWidget {
-  const _Clock({required this.style});
+/// The time of day.
+class DeviceClock extends StatefulWidget {
+  const DeviceClock({super.key, required this.style});
   final TextStyle style;
   @override
-  State<_Clock> createState() => _ClockState();
+  State<DeviceClock> createState() => _DeviceClockState();
 }
 
-class _ClockState extends State<_Clock> {
+class _DeviceClockState extends State<DeviceClock> {
   Timer? _timer;
   void _next() {
     final now = deviceClock();
@@ -237,8 +292,8 @@ class _ClockState extends State<_Clock> {
   }
 }
 
-class _Notice extends StatelessWidget {
-  const _Notice({required this.nav, this.lines = 3});
+class NoticeBar extends StatelessWidget {
+  const NoticeBar({super.key, required this.nav, this.lines = 3});
   final DeviceNav nav;
   final int lines;
   @override

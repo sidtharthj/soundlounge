@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../core/contracts.dart';
 import '../core/models.dart';
 import '../desktop/desktop_window.dart';
+import '../device/device_keys.dart';
 import '../device/device_nav.dart';
 import '../device/device_shell.dart';
 import '../device/feedback.dart';
@@ -15,6 +16,8 @@ import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_input.dart';
 import '../device/wheel_list.dart';
+import '../stereo/stereo.dart';
+import '../stereo/stereo_layout.dart' show stereoFits;
 import 'app.dart';
 
 class DeviceApp extends StatelessWidget {
@@ -38,11 +41,30 @@ class DeviceApp extends StatelessWidget {
                 },
                 child: child!,
               ),
-              child: DeviceShell(input: app.input, player: app.player, housing: desktopHousing),
+              child: DeviceKeys(input: app.input, housing: desktopHousing, child: _Face(app: app)),
             ),
           ),
         ),
       );
+}
+
+/// The pocket player, or the stereo while it fills the screen. The pages and YouTube's picture have global
+/// keys and move from one to the other within a frame, so nothing starts again or stops.
+class _Face extends StatelessWidget {
+  const _Face({required this.app});
+  final App app;
+  @override
+  Widget build(BuildContext context) {
+    final housing = desktopHousing;
+    final pocket = DeviceShell(input: app.input, player: app.player, housing: housing);
+    if (housing == null) return pocket;
+    return ValueListenableBuilder(
+      valueListenable: housing.big,
+      // The window may take a few frames to grow.
+      builder: (context, big, _) =>
+          big && stereoFits(MediaQuery.sizeOf(context)) ? Stereo(app: app, housing: housing) : pocket,
+    );
+  }
 }
 
 class _Frame extends StatelessWidget {
@@ -114,7 +136,7 @@ class _StartScreenState extends State<StartScreen> {
       rows: [
         WheelRow('Try again', onSelect: widget.retry),
         WheelRow('Copy error details', onSelect: () async {
-          await Clipboard.setData(ClipboardData(text: '$e'));
+          await Clipboard.setData(ClipboardData(text: withoutUser('$e')));
           _nav.say('Copied.');
         }),
       ],
@@ -129,8 +151,16 @@ class _StartScreenState extends State<StartScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _Frame(child: _Skinned(skin: Skin.all.first, child: DeviceShell(input: _input, player: _player, housing: desktopHousing)));
+  Widget build(BuildContext context) => _Frame(
+        child: _Skinned(
+          skin: Skin.all.first,
+          child: DeviceKeys(
+            input: _input,
+            housing: desktopHousing,
+            child: DeviceShell(input: _input, player: _player, housing: desktopHousing),
+          ),
+        ),
+      );
 }
 
 class _SilentPlayer implements Player {

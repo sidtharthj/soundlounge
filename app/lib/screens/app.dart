@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import '../core/contracts.dart';
 import '../core/models.dart';
 import '../data/tape_rules.dart';
+import '../desktop/desktop_window.dart' show desktopHousing;
 import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/feedback.dart';
@@ -43,6 +44,14 @@ class TapeTarget {
 String sideName(TapeSide s) => s == TapeSide.a ? 'A' : 'B';
 TapeSide otherSide(TapeSide s) => s == TapeSide.a ? TapeSide.b : TapeSide.a;
 String sideLabel(Mixtape m, TapeSide s) => '${m.title}, side ${sideName(s)}';
+
+/// The stereo has other controls than the pocket player, so help names the ones in view.
+bool get onStereo => desktopHousing?.big.value ?? false;
+String get optionsHint => onStereo ? 'Press Options' : 'Hold the centre button';
+
+/// Error details without the name of the user's own folder, as they may end up in a public place.
+String withoutUser(String details) =>
+    details.replaceAll(RegExp(r'''(?<=[\\/](?:Users|home)[\\/])[^\\/'"]+''', caseSensitive: false), '...');
 
 /// Any error as one plain sentence.
 String plain(Object e) => e is AppFailure ? e.message : 'Something went wrong. Try again.';

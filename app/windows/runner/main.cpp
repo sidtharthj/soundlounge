@@ -3,19 +3,13 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "hardening.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  // One copy at a time: two would overwrite each other's library.
-  ::CreateMutexW(nullptr, FALSE, L"SoundLoungePocket.SingleInstance");
-  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"SoundLounge");
-    if (open != nullptr) {
-      // It may be minimised, or hidden while it plays from the tray.
-      ::ShowWindow(open, ::IsIconic(open) ? SW_RESTORE : SW_SHOW);
-      ::SetForegroundWindow(open);
-    }
+  HardenProcess();
+  if (!IsOnlyCopy()) {
     return EXIT_SUCCESS;
   }
 

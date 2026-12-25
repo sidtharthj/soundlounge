@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../audio/engine.dart';
 import '../core/models.dart';
+import '../data/codec.dart' show isYouTubeId;
 import 'web_view.dart';
 import 'youtube_stage.dart';
 
@@ -101,7 +102,7 @@ class YouTubePlayer implements YouTubeStage, AudioEngine {
   Future<Duration?> load(EngineSource source, {Duration at = Duration.zero}) async {
     final id = source is RemoteSource ? source.track.nativeId : '';
     // Ids also come from backups and shared tapes, and this one ends up in a script.
-    if (!RegExp(r'^[\w-]{11}$').hasMatch(id)) {
+    if (!isYouTubeId(id)) {
       throw const AppFailure(FailureKind.unavailable, 'This song could not be found.');
     }
     _id = id;
@@ -277,11 +278,14 @@ class YouTubePlayer implements YouTubeStage, AudioEngine {
         // The user can still press play on the picture.
         if (_want) _stoppedThere();
       case 'state':
-        if (e case {'s': final int s, 't': final num t, 'd': final num d}) {
+        if (e case {'s': final int s, 't': final num t, 'd': final num d} when _isTime(t) && _isTime(d)) {
           _onState(s, Duration(milliseconds: (t * 1000).round()), Duration(milliseconds: (d * 1000).round()));
         }
     }
   }
+
+  /// Live streams count up to months. Infinity cannot be rounded.
+  static bool _isTime(num seconds) => seconds >= 0 && seconds < 1e9;
 
   void _onState(int s, Duration at, Duration length) {
     if (_cued case final c? when !c.isCompleted) {

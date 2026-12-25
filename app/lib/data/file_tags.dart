@@ -13,6 +13,9 @@ const audioExtensions = {'.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav
 /// Longer tags are nearly all cover art; text past this point is ignored.
 const _maxTag = 4 * 1024 * 1024;
 
+/// No name is longer than this many bytes, whatever the frame says.
+const _maxFrame = 16 * 1024;
+
 /// Title and artist from an ID3v2 tag, falling back to the file name. Opens the file for reading only.
 /// The duration is zero unless the tag states it.
 Future<FileTags> readFileTags(File file) async {
@@ -27,7 +30,7 @@ Future<FileTags> readFileTags(File file) async {
   } finally {
     await raf.close();
   }
-  final name = parseFileName(p.basenameWithoutExtension(file.path));
+  final name = parseFileName(cleanText(p.basenameWithoutExtension(file.path)));
   final ms = int.tryParse(tags['length'] ?? '') ?? 0;
   return (
     title: tags['title'] ?? name.title,
@@ -35,6 +38,37 @@ Future<FileTags> readFileTags(File file) async {
     album: tags['album'],
     duration: Duration(milliseconds: ms >= 1000 && ms <= Duration.millisecondsPerDay ? ms : 0),
   );
+}
+
+/// Whether [file] is a list of addresses that only calls itself a song. Players follow such lists, so
+/// a prepared "song.mp3" could make this device call any address, the home network's included.
+Future<bool> isPlaylistInDisguise(File file) async {
+  final raf = await file.open();
+  try {
+    var at = 0;
+    for (var tags = 0; tags < 20; tags++) {
+      await raf.setPosition(at);
+      final head = await raf.read(10);
+      // Players look behind these tags too.
+      if (head.length < 10 || head[0] != 0x49 || head[1] != 0x44 || head[2] != 0x33) return _isText(head);
+      at += 10 + _syncSafe(head, 6) + (head[5] & 0x10 != 0 ? 10 : 0);
+    }
+    return true;
+  } finally {
+    await raf.close();
+  }
+}
+
+/// Lists are text from the first letter on. A song has a sync word, a size or a version there.
+bool _isText(List<int> head) {
+  if (head.length < 8) return false;
+  // Songs that begin with letters. The four bytes after RIFF are a size, which can happen to look like more.
+  final word = String.fromCharCodes(head);
+  if (const ['RIFF', 'APETAGEX', 'ADIF'].any(word.startsWith)) return false;
+  final mark = head[0] << 8 | head[1];
+  if (mark == 0xfffe || mark == 0xfeff) return true;
+  final from = mark == 0xefbb && head[2] == 0xbf ? 3 : 0;
+  return head.skip(from).take(5).every((b) => b >= 0x20 && b < 0x7f || b >= 0x09 && b <= 0x0d);
 }
 
 /// "Artist - Title", with or without a leading track number.
@@ -111,7 +145,7 @@ Map<String, String> parseId3(List<int> head, Uint8List body) {
 
 String _text(Uint8List data) {
   if (data.length < 2) return '';
-  final bytes = Uint8List.sublistView(data, 1);
+  final bytes = Uint8List.sublistView(data, 1, data.length < _maxFrame ? data.length : _maxFrame);
   final text = switch (data[0]) {
     0 => latin1.decode(bytes),
     1 => _utf16(bytes),
@@ -120,11 +154,11 @@ String _text(Uint8List data) {
     _ => '',
   };
   // Several values are separated by NUL; they are shown as one line.
-  return text
+  return cleanText(text
       .split('\u0000')
       .map((s) => cleanText(s.replaceAll('\ufeff', '')).trim())
       .where((s) => s.isNotEmpty)
-      .join(', ');
+      .join(', '));
 }
 
 String _utf16(Uint8List b, {bool bigEndian = false}) {

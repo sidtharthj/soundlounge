@@ -78,6 +78,54 @@ void main() {
     expect(parseId3([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0], Uint8List(0)), isEmpty);
   });
 
+  test('lists of addresses are not taken for songs', () async {
+    Future<bool> isList(List<int> bytes) =>
+        isPlaylistInDisguise(File('${dir.path}/song.mp3')..writeAsBytesSync(bytes));
+    const list = '#EXTM3U\nhttp://192.168.1.1/reboot\n';
+    final id3 = tag([frame('TIT2', [3, 65])]);
+    final utf16 = [for (final c in list.codeUnits) ...[c, 0]];
+    final lists = {
+      'HLS': utf8.encode(list),
+      'spaces first': utf8.encode('\r\n  $list'),
+      'marked UTF-8': [0xef, 0xbb, 0xbf, ...utf8.encode(list)],
+      'UTF-16': [0xff, 0xfe, ...utf16],
+      'behind a tag': [...id3, ...utf8.encode(list)],
+      'behind two tags': [...id3, ...id3, ...utf8.encode(list)],
+      'pls': utf8.encode('[playlist]\nFile1=http://a.test/'),
+      'no header': utf8.encode('http://a.test/x'),
+      'nothing but tags': [for (var i = 0; i < 30; i++) ...id3],
+    };
+    for (final MapEntry(:key, :value) in lists.entries) {
+      expect(await isList(value), isTrue, reason: key);
+    }
+    final songs = {
+      'MP3': [0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0, 0, 0],
+      'tagged MP3': [...id3, 0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0, 0, 0],
+      'padded MP3': List.filled(20, 0),
+      'APE tag first': [...ascii.encode('APETAGEX'), 0xd0, 7, 0, 0],
+      'old AAC': [...ascii.encode('ADIF'), 0x40, 0x20, 0, 0, 1, 2],
+      'AAC': [0xff, 0xf1, 0x50, 0x80, 0x2e, 0x7f, 0xfc, 0x21, 0x21, 0x21],
+      'M4A': [0, 0, 0, 0x20, ...ascii.encode('ftypM4A ')],
+      'FLAC': [...ascii.encode('fLaC'), 0, 0, 0, 0x22, 0x10, 0],
+      'Ogg': [...ascii.encode('OggS'), 0, 2, 0, 0, 0, 0],
+      'WAV whose size looks like letters': ascii.encode('RIFFabcdWAVEfmt '),
+      'empty': <int>[],
+    };
+    for (final MapEntry(:key, :value) in songs.entries) {
+      expect(await isList(value), isFalse, reason: key);
+    }
+  });
+
+  test('huge and misleading names are cut and cleaned', () async {
+    final t = await read(tag([
+      frame('TIT2', [3, ...List.filled(3000000, 65)]),
+      frame('TPE1', [3, ...utf8.encode('a\u202eb\u0007c')]),
+      frame('TALB', [0, ...List.filled(500000, 0)]),
+    ]));
+    expect((t.title.length, t.artist, t.album), (1000, 'ab c', null));
+    expect((await read([], 'x\u202e3pm.exe.mp3')).title, 'x3pm.exe');
+  });
+
   test('file names', () {
     expect(parseFileName('Artist - Title - Live'), (artist: 'Artist', title: 'Title - Live'));
     expect(parseFileName('01 - Artist - Title'), (artist: 'Artist', title: 'Title'));

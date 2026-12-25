@@ -58,6 +58,16 @@ class WheelInput {
     (port.onHold ?? port.onSelect)?.call();
   }
 
+  void options() {
+    feedback.press();
+    final port = nav.top.port;
+    if (port.onOptions case final open?) {
+      if (!open()) nav.say('No options here.');
+    } else {
+      port.onHold?.call();
+    }
+  }
+
   void menu() {
     feedback.press();
     if (nav.top.port.onMenu?.call() ?? false) return;
@@ -67,6 +77,12 @@ class WheelInput {
   void home() {
     feedback.press();
     nav.home();
+  }
+
+  /// 32 steps from silent to full.
+  void turnVolume(int steps) {
+    feedback.tick();
+    player.setVolume(((player.state.value.volume * 32).round() + steps).clamp(0, 32) / 32);
   }
 
   void playPause() => _control(player.toggle);

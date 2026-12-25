@@ -1,4 +1,4 @@
-/// The device as a loose object on a desktop: any size, dragged by its body, with its own two buttons.
+/// The device as a loose object on a desktop: any size, dragged by its body, with its own buttons.
 library;
 
 import 'package:flutter/gestures.dart';
@@ -26,6 +26,14 @@ class FakeHousing implements Housing {
   void minimise() => calls.add('minimise');
   @override
   void close() => calls.add('close');
+  @override
+  final ValueNotifier<bool> big = ValueNotifier(false);
+  @override
+  void toggleBig() {
+    calls.add('toggleBig');
+    big.value = !big.value;
+  }
+
   @override
   void enlarge(Size least) => calls.add('enlarge');
   @override
@@ -95,14 +103,14 @@ void main() {
     expect(housing.calls, ['menu']);
   });
 
-  testWidgets('the two buttons on the top edge', (t) async {
+  testWidgets('the buttons on the top edge', (t) async {
     final handle = t.ensureSemantics();
     await show(t, Rig()..fill(), size: const Size(330, 620));
-    for (final (i, label) in ['Minimise', 'Close'].indexed) {
+    for (final (i, label) in ['Minimise', 'Full screen', 'Close'].indexed) {
       expect(find.bySemanticsLabel(label), findsOneWidget);
       await t.tap(find.byType(MouldedButton).at(i), kind: PointerDeviceKind.mouse);
     }
-    expect(housing.calls, ['minimise', 'close']);
+    expect(housing.calls, ['minimise', 'toggleBig', 'close']);
     // They never lie over the screen, where YouTube's picture may be.
     expect(t.getRect(find.byType(MouldedButton).last).overlaps(t.getRect(find.byType(DotScreen))), isFalse);
     handle.dispose();
@@ -173,6 +181,24 @@ void main() {
     expect(roomFor(large, least, screen), large);
   });
 
+  test('room asked for while the device fills the screen is made afterwards', () {
+    const screens = [Rect.fromLTWH(0, 0, 1536, 816)], least = Size(440, 780);
+    const pocket = Rect.fromLTWH(638, 204, 261, 408), large = Rect.fromLTWH(548.5, 18, 440, 780);
+    // Asked for on the stereo; nothing moves until the device is small.
+    final spare = SpareRoom()..least = least;
+    expect(spare.next(pocket, screens), large);
+    expect(spare.next(large, screens), isNull);
+    // Large in between, and signing in ends there.
+    spare.least = null;
+    expect(spare.next(large, screens), pocket);
+    expect(spare.next(pocket, screens), isNull);
+    // Asked for and given back while large.
+    spare
+      ..least = least
+      ..least = null;
+    expect(spare.next(pocket, screens), isNull);
+  });
+
   testWidgets('on a phone the shell fills the screen and has no buttons', (t) async {
     desktopHousing = null;
     await show(t, Rig()..fill());
@@ -196,6 +222,34 @@ void main() {
     for (final bad in ['', 'a,b,c,d', '1,2,3', '0,0,NaN,600', '0,0,5,5']) {
       expect(placeOnScreens(bad, one), isNull, reason: bad);
     }
+  });
+
+  test('after filling the screen the device goes back to where it lay', () {
+    const screens = [Rect.fromLTWH(0, 0, 1536, 816)];
+    const spot = Rect.fromLTWH(240, 160, 260.8, 408);
+    expect(placeAfterBig(spot, spot, screens), isNull);
+    expect(placeAfterBig(spot.translate(0.4, 0), spot, screens), isNull);
+    // The scaling changed meanwhile, and Windows kept the number of pixels.
+    expect(placeAfterBig(const Rect.fromLTWH(200, 133, 217, 340), spot, screens), spot);
+    // Its screen is gone.
+    const away = Rect.fromLTWH(2000, 100, 300, 500);
+    expect(placeAfterBig(const Rect.fromLTWH(1236, 316, 300, 500), away, screens), const Rect.fromLTWH(618, 158, 300, 500));
+    expect(placeAfterBig(away, away, const []), isNull);
+  });
+
+  test('on macOS the size tells the layout, not the moment the system says so', () {
+    const pocket = Size(290, 453), screens = [Size(1512, 982), Size(1920, 1080)];
+    bool big(Size now, {bool full = false, Size? was = pocket}) =>
+        isBigOnMac(now, fullScreen: full, pocket: was, screens: screens);
+    expect(big(pocket), isFalse);
+    // On the way in, and on the way out.
+    expect(big(const Size(1920, 1080)), isTrue);
+    expect(big(pocket, full: true), isFalse);
+    // Beside the camera, and sharing the screen with another window.
+    expect(big(const Size(1512, 944)), isTrue);
+    expect(big(const Size(756, 944), full: true), isTrue);
+    expect(big(const Size(800, 900)), isFalse);
+    expect(big(const Size(1920, 1080), full: true, was: null), isTrue);
   });
 
   test('closing leaves the music on, except for YouTube', () {

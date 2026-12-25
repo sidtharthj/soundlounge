@@ -22,14 +22,27 @@ class ArtStore {
   final _bytes = <String, Future<Uint8List>>{};
   final _tones = <(String, int), Future<Uint8List>>{};
 
-  static const _maxSize = 12 * 1024 * 1024;
+  static const _maxSize = 4 * 1024 * 1024;
+
+  /// More would take over 100 MB once unpacked, however small the file is.
+  static const _maxPixels = 5000 * 5000;
+
+  /// Covers come from YouTube. Asking anybody else, or something on the home network, could be the work
+  /// of a prepared tape or backup.
+  @visibleForTesting
+  static bool isCover(Uri uri) =>
+      uri.isScheme('https') &&
+      uri.userInfo.isEmpty &&
+      uri.port == 443 &&
+      const {'img.youtube.com', 'i.ytimg.com'}.contains(uri.host);
 
   static Future<Uint8List> _fetch(String url) async {
     final uri = Uri.parse(url);
-    if (uri.scheme != 'https' && uri.scheme != 'http') throw FormatException('not a web address', url);
+    if (!isCover(uri)) throw FormatException('not a YouTube cover', url);
     final client = http.Client();
     try {
-      final res = await client.send(http.Request('GET', uri)).timeout(const Duration(seconds: 12));
+      final ask = http.Request('GET', uri)..followRedirects = false;
+      final res = await client.send(ask).timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) throw http.ClientException('status ${res.statusCode}', uri);
       final out = BytesBuilder(copy: false);
       await for (final chunk in res.stream.timeout(const Duration(seconds: 12))) {
@@ -54,7 +67,17 @@ class ArtStore {
     return made;
   }
 
-  Future<Uint8List> original(String url) => _cached(_bytes, url, 10, () => _load(url));
+  Future<Uint8List> original(String url) => _cached(_bytes, url, 10, () async => _checked(await _load(url)));
+
+  static Future<Uint8List> _checked(Uint8List bytes) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final info = await ui.ImageDescriptor.encoded(buffer);
+    final pixels = info.width * info.height;
+    info.dispose();
+    buffer.dispose();
+    if (pixels > _maxPixels) throw const FormatException('cover is too large');
+    return bytes;
+  }
 
   /// Tone map, [n] dots square. Falls back to a drawn cover when there is no usable picture.
   Future<Uint8List> tones(Track t, int n) async {

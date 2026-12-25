@@ -19,6 +19,8 @@ If a screenshot reads as "retro game" before "music player", it is wrong.
 - Putty:   #CFC8B8 / #A9A18F / #EFECE4 / #C23B2E / #D6DCC8 / #23291F
 - Tomato:  #C8412F / #962C1F / #E6DED0 / #F2B632 / #E3DDC8 / #2B1E1A
 - Night:   #2A2D33 / #1B1D22 / #4A4E57 / #E8794A / #20261F / #C5D3AE  (light ink on dark screen)
+- Black and silver: #1A1B1E / #0C0D0F / #34373C / #C9CED5 / #14171A / #D9DEE3
+- Blue and white:   #1F5DB8 / #153F82 / #F2F4F7 / #FFFFFF / #123056 / #F1F6FC
 The screen uses exactly four tones derived by mixing bg and ink at 0, 33, 66 and 100%. The accent may appear on
 screen ONLY for the playing marker and record/tape state. Text is always 100% ink, or 66%+ if contrast is >= 4.5:1.
 
@@ -41,6 +43,30 @@ screen ONLY for the playing marker and record/tape state. Text is always 100% in
 ## Input
 - Wheel: 24 detents per turn. Faster spinning accelerates lists of more than 30 rows. Haptic tick on Android; soft click sound optional.
 - MENU = back; long-press MENU = home. Centre = select. On Now playing, wheel = volume; centre toggles to seek.
-- Keyboard: arrows up/down = wheel, Enter = select, Esc/Backspace = back, Space = play/pause, Left/Right = previous/next, / = search.
+- Keyboard: arrows up/down = wheel, Enter = select, Esc/Backspace = back, Space = play/pause, Left/Right = previous/next,
+  + and - = volume, / = search, F11 (also Control-Command-F on a Mac) = pocket size or full screen.
 - Mouse wheel over the device = wheel. Rows are directly tappable. Text entry uses the real keyboard.
 - All controls have semantics labels and 44px targets; the wheel exposes increase/decrease.
+
+## The stereo (Windows and Mac, full screen)
+Small it is the pocket player, filling the screen it is a digital radio / hi-fi receiver. Same app, same library, same
+page, same song: switching never stops the music and never loses the place. It always starts small.
+- One physical object fills the whole screen: a wide receiver front in the skin's shell colour, brushed trim in the
+  wheel colour, light from the top left, screws, engraved labels, fabric or slotted speaker grilles at the sides.
+  No glass, no glow, no neon, no wheel, and not a scaled-up iPod. The pixel type stays on the displays only.
+- Main display, the largest part: the browsing pages (home, search, playlists, tapes, settings) in the four screen tones.
+- Station display: title and artist large, times, shuffle, repeat, sleep, and a radio tuning scale whose needle is the
+  place in the song. Always light print on dark glass, so that it is the first thing one sees. The needle can be dragged to seek.
+- Picture (YouTube, cover or cassette): ALWAYS top right, in a bezel of its own, about a fifth to a quarter of the width and never
+  more. Clearly larger than on the pocket player, never the centre of attention. YouTube's rules hold: at least
+  200x200 real pixels, nothing over it.
+- Up next: the queue stays in view below the picture.
+- Controls that turn and press: a large volume knob, a tuning knob that moves through the list (press to select, hold
+  for options), transport keys, shuffle, repeat, like, sleep, back, and a row of preset keys for the home entries.
+- Nothing decorative may pretend to measure something: no level meters, because YouTube gives no sound levels.
+- Every feature of the pocket player can be reached, by mouse and by the same keys. F11 switches, and so do the
+  middle one of the three small buttons on the pocket player and the one on the stereo.
+- Print on the front (keys, knobs, name) is the reading face. The accent is for lamps, the needle, the play key and
+  the playing marker.
+- Works from 1024x576 to 3840x2160 and on ultrawide and portrait screens, without overflow and with text of 100-150%.
+  In a window smaller than about 700x640 the pocket player stays.

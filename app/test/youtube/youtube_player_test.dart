@@ -250,7 +250,19 @@ void main() {
     expect(r.web.scripts, isNot(contains('p.playVideo()')));
   });
 
+  check('times that make no sense are ignored', (r) {
+    r.start();
+    r.wait(100);
+    final before = r.player.position;
+    for (final t in [double.infinity, double.nan, -5, 1e300]) {
+      r.web.state(1, t: t);
+      r.web.state(1, t: 5, d: t);
+    }
+    expect(r.player.position - before, lessThan(const Duration(seconds: 1)));
+  });
+
   test('sign-in outcome', () {
+    expect(signInOutcome('http://www.youtube.com/'), isNull);
     expect(signInOutcome('https://www.youtube.com/'), isTrue);
     expect(signInOutcome('https://accounts.google.com/v3/signin/rejected?continue=x'), isFalse);
     expect(signInOutcome('https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fwww.youtube.com%2F'), isNull);

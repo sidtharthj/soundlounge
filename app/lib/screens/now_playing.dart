@@ -15,6 +15,7 @@ import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import '../device/wheel_math.dart';
+import '../stereo/stereo_scope.dart';
 import '../youtube/stage_layout.dart';
 import 'app.dart';
 import 'mixtapes.dart';
@@ -37,6 +38,8 @@ import 'tracks.dart';
 Duration tapeBefore(Mixtape m, TapeSide side, Track now) =>
     m.side(side).takeWhile((t) => t != now).fold(Duration.zero, (a, t) => a + t.duration);
 
+enum _Setting { volume, place }
+
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
   @override
@@ -45,6 +48,9 @@ class NowPlayingScreen extends StatefulWidget {
 
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
   bool _seeking = false;
+
+  /// What the tuning knob changes instead of moving through the list.
+  _Setting? _setting;
 
   /// Where the wheel is heading; sent to the player once it rests.
   final ValueNotifier<Duration?> _target = ValueNotifier(null);
@@ -64,6 +70,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     ..onTurn = _turn
     ..onSelect = _select
     ..onHold = _options
+    ..onOptions = null
     ..onMenu = null;
 
   Duration get _length {
@@ -72,12 +79,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   }
 
   void _turn(WheelTurn t) {
-    if (!_seeking) {
-      final v = app.player.state.value.volume;
-      // 32 steps from silent to full.
-      app.player.setVolume(((v * 32).round() + t.detents).clamp(0, 32) / 32);
-      return;
-    }
+    if (!_seeking) return app.input.turnVolume(t.detents);
+    _turnPlace(t);
+  }
+
+  void _turnPlace(WheelTurn t) {
     final len = _length;
     if (len <= Duration.zero) return;
     final step = math.max(2000, len.inMilliseconds ~/ 120) * WheelTurn.accel(t.turnsPerSecond);
@@ -108,20 +114,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   void _select() {
     final s = app.player.state.value;
     if (s.current == null) return;
-    if (s.status == PlayerStatus.failed) return _wayOut(s).act();
+    if (s.status == PlayerStatus.failed) return wayOut(app, s).act();
     setState(() => _seeking = !_seeking);
     _seeking ? _restIdle() : _idle?.cancel();
     _commit();
-  }
-
-  void _retry() => app.attempt(app.player.retry);
-
-  /// Asking again does not help with a song YouTube will not play here, but its own page does.
-  ({String label, VoidCallback act}) _wayOut(PlayerSnapshot s) {
-    final t = s.current;
-    return t != null && t.isYouTube && t.link != null && s.failure?.kind == FailureKind.unavailable
-        ? (label: 'Open in YouTube', act: () => openOnYouTube(app, t))
-        : (label: 'Try again', act: _retry);
   }
 
   void _options() {
@@ -157,12 +153,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 glyph: Glyph.tape, title: 'Nothing playing', text: 'Find a song, or put on one of your tapes.'),
             rows: [
               WheelRow('Search', chevron: true, onSelect: app.openSearch),
-              WheelRow('Mixtapes', chevron: true, onSelect: () => app.nav.push<void>('Mixtapes', (_) => const MixtapesScreen())),
+              WheelRow('Mixtapes', chevron: true, onSelect: () => app.nav.push<void>('Mixtapes', (_) => const MixtapesScreen(), name: 'Mixtapes')),
               if (app.library.recent.isNotEmpty)
                 WheelRow('Play the last song', onSelect: () => app.play(app.library.recent, 0, label: 'Recent')),
             ],
           );
         }
+        if (StereoScope.of(context)) return _onStereo(s, t);
         // Coming from the empty state, the list has let go of the wheel by now.
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted && _port?.onTurn == null ? _claim() : null);
         final stage = StageScope.of(context);
@@ -185,6 +182,49 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         );
       },
     );
+  }
+
+  /// The song itself is on the station display there, so this page is for what can be done with it.
+  /// Volume and place can be set here too, for those who only use the keys.
+  Widget _onStereo(PlayerSnapshot s, Track t) => ListenableBuilder(
+        listenable: Listenable.merge([app.player.sleepRemaining, _target]),
+        builder: (_, _) => WheelList(
+          onTurn: (turn) {
+            switch (_setting) {
+              case null:
+                return false;
+              case _Setting.volume:
+                app.input.turnVolume(turn.detents);
+              case _Setting.place:
+                _turnPlace(turn);
+            }
+            return true;
+          },
+          onMenu: () {
+            if (_setting == null) return false;
+            setState(() => _setting = null);
+            return true;
+          },
+          rows: [
+            if (s.status == PlayerStatus.failed) ...[
+              WheelRow(wayOut(app, s).label, onSelect: wayOut(app, s).act),
+              if (s.index + 1 < s.queue.length) WheelRow('Skip this song', onSelect: () => app.attempt(app.player.next)),
+            ],
+            // Not twice, when it is the way out already.
+            ...playingRows(app, t).where((r) => s.status != PlayerStatus.failed || r.label != wayOut(app, s).label),
+            _settingRow('Volume', _Setting.volume, '${(s.volume * 100).round()}'),
+            if (_length > Duration.zero)
+              _settingRow('Place in the song', _Setting.place, clock(_target.value ?? app.player.position.value)),
+          ],
+        ),
+      );
+
+  WheelRow _settingRow(String label, _Setting what, String value) {
+    final on = _setting == what;
+    return WheelRow(label,
+        detail: on ? '< $value >' : (what == _Setting.volume ? value : null),
+        semantics: on ? '$label, $value, turn to change' : '$label, $value',
+        onSelect: () => setState(() => _setting = on ? null : what));
   }
 
   /// YouTube's picture lies over the empty part; see [StageView].
@@ -389,13 +429,22 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         ]),
         const SizedBox(height: 8),
         Row(children: [
-          Flexible(child: ScreenButton(_wayOut(s).label, filled: true, onTap: _wayOut(s).act)),
+          Flexible(child: ScreenButton(wayOut(app, s).label, filled: true, onTap: wayOut(app, s).act)),
           if (s.index + 1 < s.queue.length) ...[
             const SizedBox(width: 10),
             ScreenButton('Skip', onTap: () => app.attempt(app.player.next)),
           ],
         ]),
       ]);
+}
+
+/// What to do about a song that failed. Asking again does not help with one YouTube will not play here,
+/// but its own page does.
+({String label, VoidCallback act}) wayOut(App app, PlayerSnapshot s) {
+  final t = s.current;
+  return t != null && t.isYouTube && t.link != null && s.failure?.kind == FailureKind.unavailable
+      ? (label: 'Open in YouTube', act: () => openOnYouTube(app, t))
+      : (label: 'Try again', act: () => app.attempt(app.player.retry));
 }
 
 /// Opens the song's own page, where YouTube can always play it.
@@ -464,29 +513,32 @@ class PlayingOptions extends StatelessWidget {
     final app = AppScope.of(context), p = app.player;
     return ListenableBuilder(
       listenable: Listenable.merge([p.state, p.sleepRemaining, app.library]),
-      builder: (_, _) {
-        final s = p.state.value;
-        final sleep = p.sleepRemaining.value;
-        return WheelList(header: SongHeading(track), rows: [
-          WheelRow('Queue',
-              detail: s.queue.isEmpty ? 'Empty' : '${s.index + 1} of ${s.queue.length}',
-              chevron: true,
-              onSelect: () => app.nav.push<void>('Queue', (_) => const QueueScreen())),
-          if (track.isYouTube && track.link != null) WheelRow('Open in YouTube', onSelect: () => openOnYouTube(app, track)),
-          ...songActions(app, track),
-          WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: () => app.attempt(() => p.setShuffle(!s.shuffle))),
-          WheelRow('Repeat',
-              detail: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => 'All', LoopMode.one => 'This song' },
-              onSelect: () => app.attempt(() => p.setLoop(LoopMode.values[(s.loop.index + 1) % 3]))),
-          WheelRow('Sleep timer',
-              detail: sleep == null ? 'Off' : '${sleep.inMinutes + 1} min',
-              chevron: true,
-              onSelect: () => app.nav.push<void>('Sleep timer', (_) => const SleepScreen())),
-        ]);
-      },
+      builder: (_, _) => WheelList(header: SongHeading(track), rows: playingRows(app, track)),
     );
   }
 }
+
+List<WheelRow> playingRows(App app, Track track) {
+  final p = app.player, s = p.state.value, sleep = p.sleepRemaining.value;
+  return [
+    WheelRow('Queue',
+        detail: s.queue.isEmpty ? 'Empty' : '${s.index + 1} of ${s.queue.length}', chevron: true, onSelect: () => openQueue(app)),
+    if (track.isYouTube && track.link != null) WheelRow('Open in YouTube', onSelect: () => openOnYouTube(app, track)),
+    ...songActions(app, track),
+    WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: () => app.attempt(() => p.setShuffle(!s.shuffle))),
+    WheelRow('Repeat',
+        detail: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => 'All', LoopMode.one => 'This song' },
+        onSelect: () => turnRepeat(app)),
+    WheelRow('Sleep timer', detail: sleep == null ? 'Off' : '${sleep.inMinutes + 1} min', chevron: true, onSelect: () => openSleep(app)),
+  ];
+}
+
+void openQueue(App app) => app.nav.push<void>('Queue', (_) => const QueueScreen(), name: 'queue');
+void openSleep(App app) => app.nav.push<void>('Sleep timer', (_) => const SleepScreen(), name: 'sleep');
+
+/// Off, all, this song, and round again.
+void turnRepeat(App app) =>
+    app.attempt(() => app.player.setLoop(LoopMode.values[(app.player.state.value.loop.index + 1) % LoopMode.values.length]));
 
 class SleepScreen extends StatelessWidget {
   const SleepScreen({super.key});

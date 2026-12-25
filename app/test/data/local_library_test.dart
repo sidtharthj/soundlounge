@@ -58,21 +58,21 @@ void main() {
       var l = await open();
       var calls = 0;
       l.addListener(() => calls++);
-      await l.toggleLike(track('youtube:1'));
-      await l.toggleLike(track('youtube:2'));
-      await l.toggleLike(track('youtube:3'));
-      await l.toggleLike(track('youtube:2'));
-      await l.addRecent(track('youtube:9'));
+      await l.toggleLike(track('youtube:00000000001'));
+      await l.toggleLike(track('youtube:00000000002'));
+      await l.toggleLike(track('youtube:00000000003'));
+      await l.toggleLike(track('youtube:00000000002'));
+      await l.addRecent(track('youtube:00000000009'));
       await l.setSetting('volume', 0.5);
       final m = await l.createMixtape(title: 'Mix', minutes: 90, labelColor: 2, note: 'hi\nyou');
       expect(calls, 7);
       await l.close();
 
       l = await open();
-      expect(l.liked.map((t) => t.id), ['youtube:3', 'youtube:1']);
-      expect(l.isLiked('youtube:1'), isTrue);
-      expect(l.isLiked('youtube:2'), isFalse);
-      expect(l.recent.single.title, 'Song youtube:9');
+      expect(l.liked.map((t) => t.id), ['youtube:00000000003', 'youtube:00000000001']);
+      expect(l.isLiked('youtube:00000000001'), isTrue);
+      expect(l.isLiked('youtube:00000000002'), isFalse);
+      expect(l.recent.single.title, 'Song youtube:00000000009');
       expect(l.setting('volume', 1.0), 0.5);
       final back = l.mixtape(m.id)!;
       expect([back.title, back.minutes, back.labelColor, back.note, back.createdAt],
@@ -122,10 +122,10 @@ void main() {
 
     test('a failed save is reported and written by the next flush', () async {
       final l = await open();
-      await l.toggleLike(track('youtube:1'));
+      await l.toggleLike(track('youtube:00000000001'));
       // A directory in the way of the temporary file makes writing impossible.
       final block = Directory(p.join(dir.path, 'liked.json.tmp'))..createSync();
-      await expectLater(l.toggleLike(track('youtube:2')), failure(FailureKind.storage));
+      await expectLater(l.toggleLike(track('youtube:00000000002')), failure(FailureKind.storage));
       expect(l.liked, hasLength(2));
       block.deleteSync();
       await l.flush();
@@ -135,8 +135,8 @@ void main() {
     group('after a crash', () {
       setUp(() async {
         final l = await open();
-        await l.toggleLike(track('youtube:1'));
-        await l.toggleLike(track('youtube:2'));
+        await l.toggleLike(track('youtube:00000000001'));
+        await l.toggleLike(track('youtube:00000000002'));
         await l.setSetting('skin', 3);
         await l.close();
       });
@@ -145,7 +145,7 @@ void main() {
         doc('liked.json.tmp').writeAsStringSync('{"version":1,"ite');
         final l = await open();
         expect(l.liked, hasLength(2));
-        await l.toggleLike(track('youtube:3'));
+        await l.toggleLike(track('youtube:00000000003'));
         expect(names(), isNot(contains('liked.json.tmp')));
       });
 
@@ -175,7 +175,7 @@ void main() {
       test('a corrupt file falls back to its backup and is kept', () async {
         doc('liked.json').writeAsStringSync('{"version":1,"items":[garb');
         final l = await open();
-        expect(l.liked.single.id, 'youtube:1');
+        expect(l.liked.single.id, 'youtube:00000000001');
         expect(l.setting('skin', 0), 3);
         final kept = names().where((n) => n.startsWith('liked.corrupt-')).single;
         expect(doc(kept).readAsStringSync(), contains('garb'));
@@ -188,10 +188,10 @@ void main() {
         expect(l.liked, isEmpty);
         expect(l.setting('skin', 0), 3);
         expect(names().where((n) => n.startsWith('liked.corrupt-')), hasLength(2));
-        await l.toggleLike(track('youtube:5'));
+        await l.toggleLike(track('youtube:00000000005'));
         await l.close();
         l = await open();
-        expect(l.liked.single.id, 'youtube:5');
+        expect(l.liked.single.id, 'youtube:00000000005');
       });
 
       test('one bad entry costs only itself, and a newer version is kept aside', () async {
@@ -219,26 +219,26 @@ void main() {
     test('a side takes songs until it is exactly full', () async {
       final l = await open();
       final m = await l.createMixtape(title: 'Mix');
-      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:1', seconds: 1000)), isTrue);
-      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:2', seconds: 801)), isFalse);
-      expect(l.whyNotOnTape(m.id, TapeSide.a, track('youtube:2', seconds: 801)), contains('does not fit'));
-      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:2', seconds: 800)), isTrue);
+      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:00000000001', seconds: 1000)), isTrue);
+      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:00000000002', seconds: 801)), isFalse);
+      expect(l.whyNotOnTape(m.id, TapeSide.a, track('youtube:00000000002', seconds: 801)), contains('does not fit'));
+      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:00000000002', seconds: 800)), isTrue);
       expect(l.mixtape(m.id)!.left(TapeSide.a), Duration.zero);
-      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:3', seconds: 1)), isFalse);
-      expect(await l.addToMixtape(m.id, TapeSide.b, track('youtube:3', seconds: 1800)), isTrue);
+      expect(await l.addToMixtape(m.id, TapeSide.a, track('youtube:00000000003', seconds: 1)), isFalse);
+      expect(await l.addToMixtape(m.id, TapeSide.b, track('youtube:00000000003', seconds: 1800)), isTrue);
       expect(l.mixtape(m.id)!.sideA, hasLength(2));
     });
 
     test('once per side, both sides allowed, unknown length refused', () async {
       final l = await open();
       final m = await l.createMixtape(title: 'Mix');
-      final t = track('youtube:1');
+      final t = track('youtube:00000000001');
       expect(await l.addToMixtape(m.id, TapeSide.a, t), isTrue);
       expect(await l.addToMixtape(m.id, TapeSide.a, t), isFalse);
       expect(l.whyNotOnTape(m.id, TapeSide.a, t), contains('already'));
       expect(await l.addToMixtape(m.id, TapeSide.b, t), isTrue);
-      expect(await l.addToMixtape(m.id, TapeSide.b, track('youtube:2', seconds: 0)), isFalse);
-      expect(await l.addToMixtape('gone', TapeSide.b, track('youtube:2')), isFalse);
+      expect(await l.addToMixtape(m.id, TapeSide.b, track('youtube:00000000002', seconds: 0)), isFalse);
+      expect(await l.addToMixtape('gone', TapeSide.b, track('youtube:00000000002')), isFalse);
     });
 
     test('adding several songs at once cannot overfill a side', () async {
@@ -253,9 +253,9 @@ void main() {
       final l = await open();
       final m = await l.createMixtape(title: 'Mix');
       final bad = [
-        m.copyWith(sideA: [track('youtube:1', seconds: 1801)]),
-        m.copyWith(sideB: [track('youtube:1', seconds: 1800), track('youtube:2', seconds: 1)]),
-        m.copyWith(sideB: [track('youtube:1'), track('youtube:1')]),
+        m.copyWith(sideA: [track('youtube:00000000001', seconds: 1801)]),
+        m.copyWith(sideB: [track('youtube:00000000001', seconds: 1800), track('youtube:00000000002', seconds: 1)]),
+        m.copyWith(sideB: [track('youtube:00000000001'), track('youtube:00000000001')]),
         m.copyWith(title: 'x' * 121),
         Mixtape(id: 'y', title: 'Odd', createdAt: DateTime(2026), minutes: 600),
       ];
@@ -271,9 +271,9 @@ void main() {
       final l = await open();
       final a = await l.createMixtape(title: 'A');
       final b = await l.createMixtape(title: '  ');
-      final side = [track('youtube:1')];
+      final side = [track('youtube:00000000001')];
       await l.saveMixtape(a.copyWith(sideA: side));
-      side.add(track('youtube:1'));
+      side.add(track('youtube:00000000001'));
       expect(l.mixtape(a.id)!.sideA, hasLength(1));
       expect(() => l.mixtapes.clear(), throwsUnsupportedError);
       expect(l.mixtapes.map((m) => m.title), ['Untitled tape', 'A']);
@@ -284,7 +284,7 @@ void main() {
     test('share codes import as a new tape', () async {
       final l = await open();
       final m = await l.createMixtape(title: 'Für 🎧');
-      await l.addToMixtape(m.id, TapeSide.a, track('youtube:1', title: '夜'));
+      await l.addToMixtape(m.id, TapeSide.a, track('youtube:00000000001', title: '夜'));
       final copy = await l.importShareCode(l.shareCode(l.mixtape(m.id)!));
       expect(copy.id, isNot(m.id));
       expect(l.mixtapes.first.id, copy.id);
@@ -299,11 +299,11 @@ void main() {
       var l = await open();
       var calls = 0;
       l.addListener(() => calls++);
-      final a = await l.createPlaylist(' Für 🎧 ', tracks: [track('youtube:1'), track('file:x'), track('youtube:1')]);
+      final a = await l.createPlaylist(' Für 🎧 ', tracks: [track('youtube:00000000001'), track('file:x'), track('youtube:00000000001')]);
       final b = await l.createPlaylist('  ');
       final c = await l.createPlaylist('C');
       expect(l.playlists.map((p) => p.title), ['C', 'Untitled playlist', 'Für 🎧']);
-      expect(a.tracks.map((t) => t.id), ['youtube:1', 'file:x'], reason: 'each song once');
+      expect(a.tracks.map((t) => t.id), ['youtube:00000000001', 'file:x'], reason: 'each song once');
       await l.savePlaylist(a.copyWith(title: 'A', tracks: a.tracks.reversed.toList()));
       await l.deletePlaylist(b.id);
       await l.deletePlaylist('gone');
@@ -312,7 +312,7 @@ void main() {
       l = await open();
       expect(l.playlists.map((p) => p.id), [c.id, a.id]);
       final back = l.playlist(a.id)!;
-      expect((back.title, back.createdAt, back.tracks.map((t) => t.id).join(' ')), ('A', a.createdAt, 'file:x youtube:1'));
+      expect((back.title, back.createdAt, back.tracks.map((t) => t.id).join(' ')), ('A', a.createdAt, 'file:x youtube:00000000001'));
       expect(l.playlist(b.id), isNull);
     });
 
@@ -329,9 +329,9 @@ void main() {
 
     test('lists handed in or out cannot change it from outside', () async {
       final l = await open();
-      final mine = [track('youtube:1')];
+      final mine = [track('youtube:00000000001')];
       final p = await l.createPlaylist('P', tracks: mine);
-      mine.add(track('youtube:2'));
+      mine.add(track('youtube:00000000002'));
       expect(l.playlist(p.id)!.tracks, hasLength(1));
       expect(() => l.playlist(p.id)!.tracks.clear(), throwsUnsupportedError);
       expect(() => l.playlists.clear(), throwsUnsupportedError);
@@ -342,14 +342,14 @@ void main() {
       final p = await l.createPlaylist('P');
       await l.deletePlaylist(p.id);
       await expectLater(l.savePlaylist(p), failure(FailureKind.storage));
-      await expectLater(l.addToPlaylist(p.id, track('youtube:1')), failure(FailureKind.storage));
+      await expectLater(l.addToPlaylist(p.id, track('youtube:00000000001')), failure(FailureKind.storage));
       expect(l.playlists, isEmpty);
     });
 
     test('a corrupt file falls back to its backup', () async {
       var l = await open();
       final p = await l.createPlaylist('P');
-      await l.addToPlaylist(p.id, track('youtube:1'));
+      await l.addToPlaylist(p.id, track('youtube:00000000001'));
       await l.close();
       doc('playlists.json').writeAsStringSync('{"version":1,"items":[garb');
       l = await open();
@@ -361,19 +361,19 @@ void main() {
   group('songs from services earlier versions had', () {
     test('are left out, the rest stays, and the old files are kept', () async {
       var l = await open();
-      await l.toggleLike(track('youtube:1'));
-      await l.toggleLike(track('youtube:2'));
-      await l.createPlaylist('P', tracks: [track('youtube:1'), track('youtube:2')]);
+      await l.toggleLike(track('youtube:00000000001'));
+      await l.toggleLike(track('youtube:00000000002'));
+      await l.createPlaylist('P', tracks: [track('youtube:00000000001'), track('youtube:00000000002')]);
       final m = await l.createMixtape(title: 'M');
-      await l.saveMixtape(m.copyWith(sideA: [track('youtube:1'), track('youtube:2')]));
+      await l.saveMixtape(m.copyWith(sideA: [track('youtube:00000000001'), track('youtube:00000000002')]));
       await l.close();
       for (final name in ['liked', 'playlists', 'mixtapes']) {
-        doc('$name.json').writeAsStringSync(doc('$name.json').readAsStringSync().replaceAll('youtube:2', 'audius:2'));
+        doc('$name.json').writeAsStringSync(doc('$name.json').readAsStringSync().replaceAll('youtube:00000000002', 'audius:2'));
       }
       for (var i = 0; i < 2; i++) {
         l = await open();
         for (final list in [l.liked, l.playlists.single.tracks, l.mixtapes.single.sideA]) {
-          expect(list.map((t) => t.id), ['youtube:1']);
+          expect(list.map((t) => t.id), ['youtube:00000000001']);
         }
         await l.close();
         final kept = names().where((n) => n.contains('.corrupt-'));
@@ -386,8 +386,8 @@ void main() {
 
     test('are counted when they come with a backup', () async {
       final l = await open();
-      await l.toggleLike(track('youtube:1'));
-      await l.createPlaylist('P', tracks: [track('youtube:1')]);
+      await l.toggleLike(track('youtube:00000000001'));
+      await l.createPlaylist('P', tracks: [track('youtube:00000000001')]);
       final j = jsonDecode(l.exportBackup()) as Map<String, dynamic>;
       (j['liked'] as List).add(track('archive:2').toJson());
       j['playlists'][0]['id'] = 'other';
@@ -409,6 +409,35 @@ void main() {
     await l.importBackup(jsonEncode(j));
     expect(l.setting('account.macOS', false), isFalse);
     expect(l.setting('account.windows', false), isTrue);
+  });
+
+  test('a backup of an earlier version comes in, however long its queue was', () async {
+    final l = await open();
+    final j = jsonDecode(l.exportBackup()) as Map<String, dynamic>;
+    j['settings'] = {'skin': 3, 'playerQueue': 'x' * 300000, 'windowPlace': '1,2,3,4'};
+    await l.importBackup(jsonEncode(j));
+    expect(l.setting('skin', 0), 3);
+    expect(l.setting('playerQueue', ''), '');
+    j['settings'] = {'skin': 'x' * 300000};
+    await expectLater(l.importBackup(jsonEncode(j)), failure(FailureKind.badLink));
+  });
+
+  test('a backup does not say where files are, nor what this device was doing', () async {
+    final l = await open();
+    const path = r'C:\Users\Some One\Music\a.mp3';
+    final own = track('file:1', link: path);
+    await l.toggleLike(own);
+    await l.addRecent(own);
+    await l.createPlaylist('P', tracks: [own]);
+    final m = await l.createMixtape(title: 'Mix');
+    await l.addToMixtape(m.id, TapeSide.a, own);
+    for (final key in ['playerQueue', 'playerSpot', 'windowSpot', 'trayKnown']) {
+      await l.setSetting(key, path);
+    }
+    final json = l.exportBackup();
+    expect(json, allOf(contains('file:1'), isNot(contains('Users'))));
+    expect((jsonDecode(json) as Map)['settings'], isEmpty);
+    expect(l.liked.single.link, path);
   });
 
   group('own files', () {
@@ -482,11 +511,11 @@ void main() {
   group('backup', () {
     Future<String> sample() async {
       final l = await open();
-      await l.toggleLike(track('youtube:1', title: 'Песня 🎵'));
-      await l.addRecent(track('youtube:2'));
+      await l.toggleLike(track('youtube:00000000001', title: 'Песня 🎵'));
+      await l.addRecent(track('youtube:00000000002'));
       final m = await l.createMixtape(title: 'Mix');
-      await l.addToMixtape(m.id, TapeSide.b, track('youtube:1'));
-      await l.createPlaylist('List', tracks: [track('youtube:1'), track('youtube:2')]);
+      await l.addToMixtape(m.id, TapeSide.b, track('youtube:00000000001'));
+      await l.createPlaylist('List', tracks: [track('youtube:00000000001'), track('youtube:00000000002')]);
       await l.setSetting('skin', 2);
       final json = l.exportBackup();
       await l.close();
@@ -506,10 +535,10 @@ void main() {
     test('merges without touching what is here', () async {
       final json = await sample();
       final l = await open();
-      await l.toggleLike(track('youtube:7'));
+      await l.toggleLike(track('youtube:00000000007'));
       await l.setSetting('skin', 1);
       await l.importBackup(json);
-      expect(l.liked.map((t) => t.id), ['youtube:7', 'youtube:1']);
+      expect(l.liked.map((t) => t.id), ['youtube:00000000007', 'youtube:00000000001']);
       expect(l.setting('skin', 0), 1);
       final m = l.mixtapes.single;
       await l.saveMixtape(m.copyWith(title: 'Renamed'));
@@ -540,12 +569,12 @@ void main() {
         (j) => j['app'] = 'other',
         (j) => j['version'] = 2,
         (j) => j.remove('recent'),
-        (j) => (j['liked'] as List).add({'id': 'youtube:3'}),
+        (j) => (j['liked'] as List).add({'id': 'youtube:00000000003'}),
         (j) => j['mixtapes'][0]['b'][0]['ms'] = 1800001,
         (j) => j['settings']['x'] = [1],
         (j) => j['playlists'] = 'none',
         (j) => j['playlists'][0]['id'] = '',
-        (j) => (j['playlists'][0]['tracks'] as List).add({'id': 'youtube:3'}),
+        (j) => (j['playlists'][0]['tracks'] as List).add({'id': 'youtube:00000000003'}),
       ];
       for (final edit in edits) {
         final j = jsonDecode(json) as Map<String, dynamic>;
@@ -557,6 +586,35 @@ void main() {
       }
       expect([l.liked, l.recent, l.playlists, l.mixtapes], everyElement(isEmpty));
       expect(names(), before);
+    });
+
+    test('nothing in it is ever asked for, and no queue comes with it', () async {
+      final l = await open();
+      Map<String, Object?> song(String id) => {
+            'id': id, 'title': 'T\u202e', 'artist': 'A', 'ms': 1000, 'art': 'http://10.0.0.1/', 'link': 'https://evil.test/'};
+      await l.importBackup(jsonEncode({
+        'app': 'soundlounge', 'version': 1, 'recent': [], 'mixtapes': [], //
+        'liked': [song('youtube:abcdefghijk'), song('file:1')],
+        'settings': {'playerQueue': '{"tracks":[]}', 'windowSpot': '0,0,9,9', 'skin': 1},
+      }));
+      expect(l.exportBackup(), isNot(anyOf(contains('evil'), contains('10.0.0.1'), contains('\u202e'))));
+      expect([l.liked.first.link, l.liked.last.link, l.liked.last.artUrl],
+          ['https://www.youtube.com/watch?v=abcdefghijk', null, null]);
+      expect([l.setting('playerQueue', ''), l.setting('windowSpot', ''), l.setting('skin', 0)], ['', '', 1]);
+    });
+
+    test('absurd sizes are refused', () async {
+      final l = await open();
+      Future<void> refused(Map<String, Object?> part) => expectLater(
+          l.importBackup(jsonEncode({
+            'app': 'soundlounge', 'version': 1, 'liked': [], 'recent': [], 'mixtapes': [], 'settings': {}, ...part})),
+          failure(FailureKind.badLink));
+      final song = track('youtube:abcdefghijk').toJson();
+      await refused({'liked': List.filled(100001, song)});
+      await refused({'settings': {for (var i = 0; i < 101; i++) 'x$i': i}});
+      await refused({'settings': {'searches': 'x' * 100001}});
+      await refused({'playlists': [{'id': 'x' * 65, 'title': 'T', 'created': 0, 'tracks': []}]});
+      expect(l.liked, isEmpty);
     });
 
     test('a path from a backup is never opened', () async {

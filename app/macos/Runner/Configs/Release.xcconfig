@@ -1,2 +1,5 @@
 #include "../../Flutter/Flutter-Release.xcconfig"
 #include "Warnings.xcconfig"
+
+// Has no effect until the app is signed with a real identity instead of none.
+ENABLE_HARDENED_RUNTIME = YES

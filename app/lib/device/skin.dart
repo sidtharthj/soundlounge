@@ -25,6 +25,10 @@ class Skin {
   /// Secondary text. Falls back to full ink where 66% would be hard to read.
   late final Color soft = contrast(tones[2], bg) >= 4.5 ? tones[2] : ink;
 
+  /// Light print on dark glass, for a display that has to stand out from the others.
+  late final Skin dark =
+      bg.computeLuminance() > ink.computeLuminance() ? Skin(name, shell, shellShadow, wheel, accent, ink, bg) : this;
+
   /// Print on the shell and on the wheel, whichever of the two reads better.
   static const _light = Color(0xFFF4F2EC), _dark = Color(0xFF23262B);
   late final Color shellPrint = _printOn(shell, shellShadow);
@@ -44,6 +48,11 @@ class Skin {
         const Color(0xFFF2B632), const Color(0xFFE3DDC8), const Color(0xFF2B1E1A)),
     Skin('Night', const Color(0xFF2A2D33), const Color(0xFF1B1D22), const Color(0xFF4A4E57),
         const Color(0xFFE8794A), const Color(0xFF20261F), const Color(0xFFC5D3AE)),
+    // New ones go last: the library remembers the place in this list.
+    Skin('Black and silver', const Color(0xFF1A1B1E), const Color(0xFF0C0D0F), const Color(0xFF34373C),
+        const Color(0xFFC9CED5), const Color(0xFF14171A), const Color(0xFFD9DEE3)),
+    Skin('Blue and white', const Color(0xFF1F5DB8), const Color(0xFF153F82), const Color(0xFFF2F4F7),
+        const Color(0xFFFFFFFF), const Color(0xFF123056), const Color(0xFFF1F6FC)),
   ];
 
   static Skin at(int i) => all[i.clamp(0, all.length - 1)];

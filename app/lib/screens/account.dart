@@ -10,6 +10,7 @@ import '../desktop/desktop_window.dart';
 import '../device/device_nav.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
+import '../youtube/web_view.dart' show SignInPlace;
 import '../youtube/youtube_stage.dart';
 import 'app.dart';
 
@@ -149,6 +150,7 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   late final _page = widget.stage.signInPage(onDone: widget.onDone);
+  String _host = 'accounts.google.com';
 
   // Not while the screen is being built: moving the window lays everything out again.
   @override
@@ -169,7 +171,7 @@ class _SignInScreenState extends State<SignInScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = AppScope.of(context);
-    void help([Object? _]) => app.nav.say('Use the page itself here. MENU goes back.');
+    void help([Object? _]) => app.nav.say('Use the page itself here. ${onStereo ? 'Back' : 'MENU'} goes back.');
     PageScope.of(context).page.port
       ..onTurn = help
       ..onSelect = help;
@@ -179,14 +181,25 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context);
     return Column(children: [
-      Expanded(child: _page),
+      Expanded(
+        child: NotificationListener<SignInPlace>(
+          onNotification: (place) {
+            if (place.host != _host) setState(() => _host = place.host);
+            return true;
+          },
+          child: _page,
+        ),
+      ),
       Container(
         width: double.infinity,
         color: skin.ink,
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 7),
-        child: Text('This is Google\'s page. SoundLounge does not see your password.',
+        child: Text('This page is from ${_shortHost(_host)}. SoundLounge does not see your password.',
             style: readingText(skin.bg, size: 14), maxLines: 2),
       ),
     ]);
   }
 }
+
+/// The end of an address says whose it is, so a long one loses its start.
+String _shortHost(String host) => host.length <= 34 ? host : '...${host.substring(host.length - 34)}';

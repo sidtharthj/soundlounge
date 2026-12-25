@@ -54,6 +54,19 @@ Map<String, Object?> results(List<Object?> items) => {
       },
     };
 
+class _Host extends http.BaseClient {
+  _Host(this.answer);
+  final http.StreamedResponse Function(http.BaseRequest r) answer;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async => answer(request);
+}
+
+class _Landed extends http.StreamedResponse implements http.BaseResponseWithUrl {
+  _Landed(this.url, Stream<List<int>> body, http.BaseRequest request) : super(body, 200, request: request);
+  @override
+  final Uri url;
+}
+
 void main() {
   FakeHost server(Map<String, Object?> watch) =>
       FakeHost((r) => r.url.path == '/watch' ? page('ytInitialPlayerResponse', watch) : http.Response('', 404));
@@ -86,6 +99,41 @@ void main() {
       await expectLater(YouTubeSource(client: f.client).search('x'), failsWith(FailureKind.blocked));
       expect(f.requests, hasLength(1));
     });
+  });
+
+  test('only YouTube is asked and believed, and only so much is read', () async {
+    final sent = <Uri>[];
+    http.Client answering(Uri from, Stream<List<int>> body) => _Host((r) {
+          sent.add(r.url);
+          return _Landed(from, body, r);
+        });
+    final page = Uri.parse('https://www.youtube.com/results');
+    for (final from in ['https://evil.test/results', 'http://www.youtube.com/results', 'https://www.youtube.com.evil.test/']) {
+      await expectLater(YouTubeSource(client: answering(Uri.parse(from), const Stream.empty())).search('x'),
+          failsWith(FailureKind.blocked), reason: from);
+    }
+    var read = 0;
+    final endless = Stream.periodic(Duration.zero, (_) => List.filled(1 << 20, 32)).map((p) {
+      read += p.length;
+      return p;
+    });
+    await expectLater(YouTubeSource(client: answering(page, endless)).search('x'), failsWith(FailureKind.unknown));
+    expect(read, lessThan(26 << 20));
+
+    sent.clear();
+    final guard = YouTubeGuard(answering(page, const Stream.empty()));
+    await expectLater(guard.get(Uri.parse('http://192.168.1.1/')), throwsA(isA<Error>()));
+    expect(sent, isEmpty);
+  });
+
+  test('pages that may be opened', () {
+    for (final good in ['https://www.youtube.com/watch?v=$id', 'https://youtu.be/$id', 'https://music.youtube.com/']) {
+      expect(isYouTubePage(Uri.parse(good)), isTrue, reason: good);
+    }
+    for (final bad in ['http://www.youtube.com/', 'https://youtube.com.evil.test/', 'https://evilyoutube.com/', 'javascript:alert(1)',
+        'https://www.youtube.com@evil.test/', 'https://me@www.youtube.com/', 'file:///c:/x.exe', 'intent://youtube.com/#Intent;end', 'youtube.com']) {
+      expect(isYouTubePage(Uri.parse(bad)), isFalse, reason: bad);
+    }
   });
 
   test('links', () async {

@@ -1,18 +1,25 @@
 # SoundLounge
 
 A pocket YouTube music player that sits on your desktop or in your phone, with a click wheel you actually turn.
-For Windows, Android and Mac. No adverts of its own, no tracking.
+Make it fill the screen of a computer and it becomes a hi-fi stereo. For Windows, Android and Mac.
+No adverts of its own, no tracking.
+
+**[Download the latest version](https://github.com/sidtharthj/soundlounge/releases/latest)**
 
 ![SoundLounge on the desktop](docs/device.png)
+
+![SoundLounge filling the screen](docs/stereo.png)
 
 ## What it does
 
 - **Click wheel.** Spin to scroll, change the volume or seek. Touch, mouse and keyboard work too.
 - **No window frame.** On Windows and Mac you only see the device. It opens in a
   quarter of the screen; drag its body to move it, pull an edge to resize it.
+- **Full screen.** On Windows and Mac the pocket player turns into a stereo with a tuning dial, knobs and keys.
+  The music plays on and you stay on the same page. Press F11 or the middle button at the top.
 - **Playlists and mixtapes.** Ordinary playlists without limits, or a 60 or 90 minute cassette with two sides.
 - **Your own files, likes, queue, sleep timer and backups.**
-- **Four colours**, with cover art redrawn in dots.
+- **Six colours**, with cover art redrawn in dots.
 
 ## Where the music comes from
 
@@ -41,8 +48,10 @@ flutter build macos --release                                       # on a Mac
 ```
 
 Windows also needs Developer Mode and the Visual Studio Build Tools with "Desktop development with C++".
-GitHub builds the Mac app on every push to `main`; it is under **Actions > Mac app > Artifacts**. The Mac app is not
-signed by Apple, so the first time you have to allow it under **System Settings > Privacy & Security**.
+GitHub builds the Mac app on every push to `main`.
+
+The downloads are not signed. Windows may warn (**More info > Run anyway**), and on a Mac you have to allow the app the
+first time under **System Settings > Privacy & Security**. What the app protects and what not is in [SECURITY.md](SECURITY.md).
 
 ## Finding your way
 

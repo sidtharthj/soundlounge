@@ -169,7 +169,7 @@ void main() {
     }
   }
 
-  for (var i = 1; i < 4; i++) {
+  for (var i = 1; i < 6; i++) {
     testWidgets('picture of skin $i', (t) async {
       final r = Rig()..fill();
       r.library.settings['skin'] = i;

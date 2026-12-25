@@ -8,7 +8,14 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../core/contracts.dart';
 import '../core/models.dart';
+import '../data/codec.dart';
 import 'source_http.dart';
+
+/// YouTube's own pages, over a safe connection.
+bool isYouTubePage(Uri uri) =>
+    uri.isScheme('https') &&
+    uri.userInfo.isEmpty &&
+    (uri.host == 'youtu.be' || uri.host == 'youtube.com' || uri.host.endsWith('.youtube.com'));
 
 /// Finds YouTube songs, through youtube_explode_dart as published. They play in YouTube's own player,
 /// never here. When YouTube refuses to search, that is the answer: see [YouTubeGuard], which can only
@@ -32,8 +39,7 @@ class YouTubeSource implements MusicSource {
   }
 
   @override
-  bool ownsLink(Uri uri) =>
-      uri.host == 'youtu.be' || uri.host == 'youtube.com' || uri.host.endsWith('.youtube.com');
+  bool ownsLink(Uri uri) => isYouTubePage(uri.replace(scheme: 'https'));
 
   @override
   Future<({String title, List<Track> tracks})> openLink(String link) async {
@@ -121,17 +127,19 @@ class YouTubeSource implements MusicSource {
       .where((v) => !v.isLive && v.duration != null)
       .map((v) => Track(
             id: 'youtube:${v.id.value}',
-            title: v.title.trim().isEmpty ? 'Untitled' : v.title.trim(),
+            title: _text(v.title, 'Untitled'),
             artist: _artist(v.author),
             duration: v.duration!,
-            artUrl: v.thumbnails.highResUrl,
-            link: 'https://www.youtube.com/watch?v=${v.id.value}',
+            artUrl: youTubeCover(v.id.value),
+            link: youTubePage(v.id.value),
           ))
       .toSet();
 
-  static String _artist(String author) {
-    final name = author.replaceFirst(RegExp(r' - Topic$'), '').trim();
-    return name.isEmpty ? 'Unknown artist' : name;
+  static String _artist(String author) => _text(author.replaceFirst(RegExp(r' - Topic$'), ''), 'Unknown artist');
+
+  static String _text(String s, String otherwise) {
+    final clean = cleanText(s).trim();
+    return clean.isEmpty ? otherwise : clean;
   }
 }
 
@@ -139,17 +147,24 @@ class YouTubeSource implements MusicSource {
 ///
 /// Left alone, the package answers a 403 or 429 reply by trying again up to five times. This app must
 /// not do that, so the first refusal is remembered and every later request of the same call is stopped
-/// before it leaves the device.
+/// before it leaves the device. It also asks nobody but YouTube, and stops reading an endless answer.
 class YouTubeGuard extends http.BaseClient {
   YouTubeGuard(this._inner);
 
   final http.Client _inner;
+
+  /// The largest pages are about 2 MB.
+  static const _maxAnswer = 24 * 1024 * 1024;
 
   AppFailure? get refusal => _refusal;
   AppFailure? _refusal;
 
   static const _check =
       AppFailure(FailureKind.needsVerification, 'YouTube wants a sign-in or robot check first, so it did not answer.');
+
+  static const _elsewhere =
+      AppFailure(FailureKind.blocked, 'The answer did not come from YouTube itself, so it was not used.');
+  static const _tooLong = AppFailure(FailureKind.unknown, 'YouTube sent far too much, so the answer was not used.');
 
   /// Thrown as an Error because the package retries every Exception.
   Never _refuse(AppFailure failure) {
@@ -160,6 +175,7 @@ class YouTubeGuard extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (_refusal case final f?) _refuse(f);
+    if (!isYouTubePage(request.url)) _refuse(_elsewhere);
     final r = await _inner.send(request);
     final landed = r is http.BaseResponseWithUrl ? (r as http.BaseResponseWithUrl).url : request.url;
     if (landed.path.startsWith('/sorry/') ||
@@ -167,16 +183,22 @@ class YouTubeGuard extends http.BaseClient {
         landed.host.startsWith('accounts.')) {
       _refuse(_check);
     }
+    if (!isYouTubePage(landed)) _refuse(_elsewhere);
     if (const {401, 403, 429}.contains(r.statusCode)) _refuse(statusFailure('YouTube', r.statusCode));
-    if (r.statusCode != 200 || request.url.path != '/watch') return r;
-    final bytes = await r.stream.toBytes();
+    if (r.statusCode != 200 || request.url.path != '/watch') return _copy(r, _limited(r.stream));
+    final bytes = await http.ByteStream(_limited(r.stream)).toBytes();
     final page = utf8.decode(bytes, allowMalformed: true);
     if (RegExp(r'"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"LOGIN_REQUIRED"').hasMatch(page)) _refuse(_check);
-    return _copy(r, bytes);
+    return _copy(r, Stream.value(bytes));
   }
 
-  static http.StreamedResponse _copy(http.StreamedResponse r, List<int> bytes) => http.StreamedResponse(
-        Stream.value(bytes),
+  Stream<List<int>> _limited(Stream<List<int>> answer) {
+    var length = 0;
+    return answer.map((part) => (length += part.length) > _maxAnswer ? _refuse(_tooLong) : part);
+  }
+
+  static http.StreamedResponse _copy(http.StreamedResponse r, Stream<List<int>> body) => http.StreamedResponse(
+        body,
         r.statusCode,
         request: r.request,
         headers: r.headers,

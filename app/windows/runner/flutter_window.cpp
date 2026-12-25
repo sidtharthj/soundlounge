@@ -1,12 +1,18 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
-constexpr UINT_PTR kShowAnyway = 1;
-}
+// Timers. DeviceFrame has 3.
+constexpr UINT_PTR kShowAnyway = 1, kGrowAnyway = 2;
+// Messages from this window to itself.
+constexpr UINT kSetBig = WM_APP + 1, kGrow = WM_APP + 2;
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -31,6 +37,18 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "soundlounge/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() != "big") return result->NotImplemented();
+    // Later, because the window waits for Flutter's next picture, and Flutter is
+    // still busy with this call.
+    const bool* big = std::get_if<bool>(call.arguments());
+    PostMessage(GetHandle(), kSetBig, big && *big, 0);
+    result->Success();
+  });
+
   // lib/desktop shows the window once it is dressed and in its place. If that
   // never happens, a window in the wrong place still beats none.
   SetTimer(GetHandle(), kShowAnyway, 4000, nullptr);
@@ -38,7 +56,40 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::SetBig(bool big) {
+  HWND window = GetHandle();
+  if (!big && growing_) {
+    growing_ = false;
+    FitContent();
+    return;
+  }
+  if (!big || IsZoomed(window) || IsIconic(window) || !IsWindowVisible(window)) {
+    SendMessage(window, WM_SYSCOMMAND, big ? SC_MAXIMIZE : SC_RESTORE, 0);
+    return;
+  }
+  MONITORINFO monitor = {sizeof(monitor)};
+  GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
+  growing_ = true;
+  flutter_controller_->engine()->SetNextFrameCallback(
+      [window] { PostMessage(window, kGrow, 0, 0); });
+  SetTimer(window, kGrowAnyway, 500, nullptr);
+  // This waits for the picture as well, but only for a tenth of a second.
+  MoveWindow(flutter_controller_->view()->GetNativeWindow(), 0, 0,
+             monitor.rcMonitor.right - monitor.rcMonitor.left,
+             monitor.rcMonitor.bottom - monitor.rcMonitor.top, FALSE);
+}
+
+void FlutterWindow::Grow() {
+  KillTimer(GetHandle(), kGrowAnyway);
+  if (!growing_) return;
+  growing_ = false;
+  // Until the picture is on the screen.
+  DwmFlush();
+  SendMessage(GetHandle(), WM_SYSCOMMAND, SC_MAXIMIZE, 0);
+}
+
 void FlutterWindow::OnDestroy() {
+  channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -69,7 +120,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         Show();
         return 0;
       }
+      if (wparam == kGrowAnyway) {
+        Grow();
+        return 0;
+      }
       break;
+    case kSetBig:
+      SetBig(wparam != 0);
+      return 0;
+    case kGrow:
+      Grow();
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

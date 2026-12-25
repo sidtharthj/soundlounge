@@ -15,6 +15,9 @@ class WheelPort {
   /// Centre button held down.
   VoidCallback? onHold;
 
+  /// A key of its own for options. Returns false when there are none, so that it never does something else.
+  bool Function()? onOptions;
+
   /// Return true to keep the page open, for example to cancel a move.
   bool Function()? onMenu;
 }
@@ -54,14 +57,17 @@ class DeviceNav extends ChangeNotifier {
   final ValueNotifier<String?> notice = ValueNotifier(null);
   Timer? _noticeTimer;
 
-  /// A page with a [name] exists once: pushing it again moves it to the top.
-  Future<T?> push<T>(String title, WidgetBuilder builder, {String? name}) {
+  /// A page with a [name] exists once: pushing it again moves it to the top. [fresh] closes everything
+  /// but the first page underneath.
+  Future<T?> push<T>(String title, WidgetBuilder builder, {String? name, bool fresh = false}) {
+    final from = top;
+    if (fresh) _pages.sublist(1).forEach(_drop);
     if (name != null) {
       if (top.name == name) return Future.value();
       _pages.where((p) => p.name == name).toList().forEach(_drop);
     }
     final page = DevicePage(title, builder, name: name);
-    leaving = top;
+    leaving = from;
     forward = true;
     _pages.add(page);
     _changed();
@@ -82,11 +88,14 @@ class DeviceNav extends ChangeNotifier {
     page._done.complete(result);
   }
 
-  void home() {
-    if (!canPop) return;
+  void home() => backTo(_pages.first);
+
+  /// Closes everything above [page].
+  void backTo(DevicePage page) {
+    if (page == top || !_pages.contains(page)) return;
     leaving = top;
     forward = false;
-    while (canPop) {
+    while (top != page) {
       _drop(top);
     }
     _changed();

@@ -3,10 +3,12 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../desktop/desktop_window.dart';
 import '../device/device_nav.dart';
 import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
+import '../stereo/stereo_scope.dart';
 import 'app.dart';
 
 const appVersion = '2.2.0';
@@ -114,14 +116,35 @@ class BackupScreen extends StatelessWidget {
 class ControlsScreen extends StatelessWidget {
   const ControlsScreen({super.key});
   @override
-  Widget build(BuildContext context) => const PlainPage([
+  Widget build(BuildContext context) {
+    final stereo = StereoScope.of(context);
+    return PlainPage([
+      if (stereo) ...const [
+        ('Tuning', 'Turn it to move through a list and press it to select. Hold it on a song for more options.'),
+        ('Volume', 'Turn it for louder and softer. Press it to mute, and again to go back.'),
+        ('Scale', 'The needle is the place in the song. Press or drag anywhere on the scale to go there.'),
+        ('Keys', 'The long row leads straight to a page. A light shows where you are or what is on.'),
+      ] else ...const [
         ('Wheel', 'Turn to move through a list. On Now playing it sets the volume.'),
-        ('Centre button', 'Select. Hold it on a song for more options. On Now playing, press it to turn the wheel into a seek control.'),
+        ('Centre button',
+            'Select. Hold it on a song for more options. On Now playing, press it to turn the wheel into a seek control.'),
         ('MENU', 'Go back. Hold it to go home.'),
-        ('Cover', 'Press and hold to see the original picture.'),
-        ('Keyboard', 'Up and down turn the wheel, enter selects, shift and enter opens options, escape goes back, space plays and pauses, left and right change song, slash opens search.'),
-        ('Mouse', 'The mouse wheel turns the wheel. Right-click a song for options.'),
-      ]);
+      ],
+      const ('Cover', 'Press and hold to see the original picture.'),
+      (
+        'Keyboard',
+        'Up and down move through a list, enter selects, shift and enter opens options, escape goes back, space plays and '
+            'pauses, left and right change song, plus and minus set the volume, slash opens search.'
+            '${desktopHousing == null ? '' : ' F11 changes between pocket player and stereo.'}'
+      ),
+      (
+        'Mouse',
+        stereo
+            ? 'The mouse wheel moves through the list, and over a knob it turns that knob. Right-click a song for options.'
+            : 'The mouse wheel turns the wheel. Right-click a song for options.'
+      ),
+    ]);
+  }
 }
 
 class AboutScreen extends StatelessWidget {
@@ -146,8 +169,8 @@ class AboutScreen extends StatelessWidget {
 class CreditsScreen extends StatelessWidget {
   const CreditsScreen({super.key});
   @override
-  Widget build(BuildContext context) => const PlainPage([
-        ('Songs', 'Every song belongs to its artist. Hold the centre button on a song and choose credit to see its page.'),
+  Widget build(BuildContext context) => PlainPage([
+        ('Songs', 'Every song belongs to its artist. $optionsHint on a song and choose credit to see its page.'),
         ('YouTube', 'Songs play in YouTube\'s own player, under YouTube\'s terms of service. SoundLounge is not made or approved by YouTube.'),
         ('Typefaces', 'Pixelify Sans by Stefie Justprince and Atkinson Hyperlegible by the Braille Institute, both under the SIL Open Font License.'),
       ]);
@@ -167,7 +190,8 @@ class PlainPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: pixelText(skin.ink, 20, weight: 600)),
             const SizedBox(height: 2),
-            Text(text, style: readingText(skin.ink, size: 15.5)),
+            ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: readingWidth), child: Text(text, style: readingText(skin.ink, size: 15.5))),
           ]),
         ),
     ]);

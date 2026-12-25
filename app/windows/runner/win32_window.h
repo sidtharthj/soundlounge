@@ -63,6 +63,9 @@ class Win32Window {
   // Called when Destroy is called.
   virtual void OnDestroy();
 
+  // Sizes the content to the window, or to nothing while that is out of sight.
+  void FitContent();
+
  private:
   friend class WindowClassRegistrar;
 
@@ -89,9 +92,6 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
-
-  // Sizes the content to the window, or to nothing while that is out of sight.
-  void FitContent();
 
   // Hidden after having been shown, as opposed to not shown yet.
   bool put_away_ = false;

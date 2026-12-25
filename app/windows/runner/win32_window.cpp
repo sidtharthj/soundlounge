@@ -170,6 +170,11 @@ Win32Window::MessageHandler(HWND hwnd,
   }
   switch (message) {
     case WM_WINDOWPOSCHANGED: {
+      // Maximising a hidden window shows it without WM_SHOWWINDOW.
+      if (reinterpret_cast<WINDOWPOS*>(lparam)->flags & SWP_SHOWWINDOW) {
+        put_away_ = false;
+        FitContent();
+      }
       // This sends WM_SIZE, so Flutter has the new size before the shadow does.
       const LRESULT result = DefWindowProc(hwnd, message, wparam, lparam);
       frame_.UpdateShadow();

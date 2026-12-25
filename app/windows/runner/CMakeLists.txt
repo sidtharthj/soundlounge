@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "device_frame.cpp"
   "flutter_window.cpp"
+  "hardening.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -36,6 +37,10 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# The libraries that load before wWinMain come from the app's own folder or from
+# Windows (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS), as hardening.cpp sees to for the rest.
+target_link_options(${BINARY_NAME} PRIVATE "/DEPENDENTLOADFLAG:0x1000")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

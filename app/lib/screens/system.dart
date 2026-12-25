@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/models.dart';
 import '../data/local_library.dart';
+import '../source/youtube_source.dart';
 import 'app.dart';
 
 class DeviceSystem implements SystemPort {
@@ -81,9 +82,10 @@ class DeviceSystem implements SystemPort {
     return f == null ? null : readSmallText(f.readAsByteStream());
   }
 
+  /// A library can hold links that came with somebody else's tape, and the app links to nothing but YouTube.
   @override
   Future<bool> openLink(Uri link) async {
-    if (link.scheme != 'https' && link.scheme != 'http') return false;
+    if (!isYouTubePage(link)) return false;
     try {
       return await launchUrl(link, mode: LaunchMode.externalApplication);
     } on PlatformException {

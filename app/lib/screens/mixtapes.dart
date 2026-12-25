@@ -144,7 +144,7 @@ class _TapeEditorState extends State<TapeEditor> {
               label: tapeLabel(_label),
               minutes: _minutes,
               wound: old == null ? 0 : tapeUsed(old, TapeSide.a),
-              width: (box.maxWidth * 0.62).clamp(150, 260),
+              width: box.maxWidth >= wideRows - 28 ? 186 : (box.maxWidth * 0.62).clamp(150, 260),
             ),
           ),
         ),
@@ -211,7 +211,7 @@ class _TapeScreenState extends State<TapeScreen> {
       _draft = [...m.side(_side)];
       _moving = i;
     });
-    app.nav.say('Turn the wheel to move the song. Press the centre button to drop it.');
+    app.nav.say('Turn to move the song. Press to drop it.');
   }
 
   void _remove(App app, Track t) {
@@ -336,19 +336,18 @@ class _TapeScreenState extends State<TapeScreen> {
           valueListenable: app.player.position,
           builder: (_, pos, _) {
             final head = here ? (before + pos).inMilliseconds / m.sideLength.inMilliseconds : null;
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Center(
-                child: Cassette(
-                  title: m.title,
-                  label: tapeLabel(m.labelColor),
-                  side: sideName(_side),
-                  minutes: m.minutes,
-                  width: (box.maxWidth * 0.68).clamp(150, 280),
-                  wound: head ?? tapeUsed(m, _side),
-                  turning: here && app.player.state.value.status == PlayerStatus.playing,
-                ),
-              ),
-              const SizedBox(height: 14),
+            // Side by side where the screen is wide and low, so that the songs stay in view.
+            final wide = box.maxWidth >= wideRows - 28;
+            final cassette = Cassette(
+              title: m.title,
+              label: tapeLabel(m.labelColor),
+              side: sideName(_side),
+              minutes: m.minutes,
+              width: wide ? 230 : (box.maxWidth * 0.68).clamp(150, 280),
+              wound: head ?? tapeUsed(m, _side),
+              turning: here && app.player.state.value.status == PlayerStatus.playing,
+            );
+            final facts = [
               TapeStrip(
                 songs: [for (final t in songs) t.duration],
                 total: m.sideLength,
@@ -365,7 +364,23 @@ class _TapeScreenState extends State<TapeScreen> {
               ]),
               if (m.note.isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 8), child: Text(m.note, style: readingText(skin.ink, size: 15.5))),
-            ]);
+            ];
+            return wide
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    cassette,
+                    const SizedBox(width: 22),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: facts),
+                      ),
+                    ),
+                  ])
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Center(child: cassette),
+                    const SizedBox(height: 14),
+                    ...facts,
+                  ]);
           },
         ),
       ),

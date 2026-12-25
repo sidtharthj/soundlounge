@@ -1,11 +1,11 @@
-/// The whole object: shell, screen and wheel, upright or on its side.
+/// The whole pocket player: shell, screen and wheel, upright or on its side.
 library;
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/contracts.dart';
@@ -15,7 +15,6 @@ import 'click_wheel.dart';
 import 'dot_screen.dart';
 import 'skin.dart';
 import 'wheel_input.dart';
-import 'wheel_list.dart';
 
 typedef DeviceLayout = ({bool wide, Rect screen, double wheel, Offset wheelCentre});
 
@@ -72,6 +71,10 @@ abstract interface class Housing {
   /// Makes the device at least [least] for as long as something needs it, then gives it its size back.
   void enlarge(Size least);
   void shrinkBack();
+
+  /// Whether it fills the screen. It is a stereo then, see lib/stereo, and the pocket player otherwise.
+  ValueListenable<bool> get big;
+  void toggleBig();
 }
 
 class DeviceShell extends StatelessWidget {
@@ -82,93 +85,34 @@ class DeviceShell extends StatelessWidget {
   /// Null where the shell fills the whole screen, as on a phone.
   final Housing? housing;
 
-  static bool get _typing =>
-      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is KeyUpEvent) return KeyEventResult.ignored;
-    final k = e.logicalKey, repeat = e is KeyRepeatEvent;
-    final keys = HardwareKeyboard.instance;
-    if (keys.isControlPressed || keys.isAltPressed || keys.isMetaPressed) return KeyEventResult.ignored;
-    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
-      input.step(k == LogicalKeyboardKey.arrowDown ? 1 : -1, repeat ? 1.3 : 0);
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.escape) {
-      if (!repeat) input.menu();
-      return KeyEventResult.handled;
-    }
-    // While typing, every other key belongs to the text.
-    if (_typing) return KeyEventResult.ignored;
-    final VoidCallback act;
-    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
-      act = keys.isShiftPressed ? input.hold : input.select;
-    } else if (k == LogicalKeyboardKey.contextMenu) {
-      act = input.hold;
-    } else if (k == LogicalKeyboardKey.backspace) {
-      act = input.menu;
-    } else if (k == LogicalKeyboardKey.home) {
-      act = input.home;
-    } else if (k == LogicalKeyboardKey.space) {
-      act = input.playPause;
-    } else if (k == LogicalKeyboardKey.arrowLeft) {
-      act = input.previous;
-    } else if (k == LogicalKeyboardKey.arrowRight) {
-      act = input.next;
-    } else if (k == LogicalKeyboardKey.slash) {
-      act = input.openSearch;
-    } else {
-      return KeyEventResult.ignored;
-    }
-    if (!repeat) act();
-    return KeyEventResult.handled;
-  }
-
   @override
   Widget build(BuildContext context) {
     final skin = SkinScope.of(context), media = MediaQuery.of(context), housing = this.housing;
     // Not there yet on the start-up screen.
     final stage = context.getInheritedWidgetOfExactType<AppScope>()?.app.youtube;
-    return FocusScope(
-      autofocus: true,
-      onKeyEvent: _onKey,
-      child: WheelInputScope(
-        input: input,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerSignal: (e) {
-            if (e is PointerScrollEvent) {
-              GestureBinding.instance.pointerSignalResolver
-                  .register(e, (e) => input.scroll((e as PointerScrollEvent).scrollDelta.dy));
-            }
-          },
-          onPointerPanZoomUpdate: (e) => input.scroll(-e.panDelta.dy, perDetent: 24),
-          child: ListenableBuilder(
-            listenable: Listenable.merge([input.nav, stage?.active, player.state]),
-            builder: (_, _) => LayoutBuilder(builder: (context, box) {
-              final scale = deviceScale(box.biggest), size = box.biggest / scale;
-              // The loose device has room above the screen for its two buttons.
-              final pad = housing == null ? media.viewPadding / scale : const EdgeInsets.only(top: _lip);
-              // YouTube's picture may not shrink with the rest, so on a small device the wheel makes room for it,
-              // but only while it is there.
-              final picture = scale < 1 && input.nav.top.name == 'now' && stageShowing(stage, player);
-              final l = deviceLayout(size, pad,
-                  leastScreen: picture ? stageLeastHeight(strip: StatusStrip.heightFor(media.textScaler), shrink: scale) : 0);
-              final radius = housing == null ? 0.0 : bodyRadius(size);
-              return FittedBox(
-                fit: BoxFit.fill,
-                child: SizedBox.fromSize(
-                  size: size,
-                  child: MediaQuery(
-                    data: media.copyWith(size: size, devicePixelRatio: media.devicePixelRatio * scale),
-                    child: _parts(skin, l, radius, housing),
-                  ),
-                ),
-              );
-            }),
+    return ListenableBuilder(
+      listenable: Listenable.merge([input.nav, stage?.active, player.state]),
+      builder: (_, _) => LayoutBuilder(builder: (context, box) {
+        final scale = deviceScale(box.biggest), size = box.biggest / scale;
+        // The loose device has room above the screen for its three buttons.
+        final pad = housing == null ? media.viewPadding / scale : const EdgeInsets.only(top: _lip);
+        // YouTube's picture may not shrink with the rest, so on a small device the wheel makes room for it,
+        // but only while it is there.
+        final picture = scale < 1 && input.nav.top.name == 'now' && stageShowing(stage, player);
+        final l = deviceLayout(size, pad,
+            leastScreen: picture ? stageLeastHeight(strip: StatusStrip.heightFor(media.textScaler), shrink: scale) : 0);
+        final radius = housing == null ? 0.0 : bodyRadius(size);
+        return FittedBox(
+          fit: BoxFit.fill,
+          child: SizedBox.fromSize(
+            size: size,
+            child: MediaQuery(
+              data: media.copyWith(size: size, devicePixelRatio: media.devicePixelRatio * scale),
+              child: _parts(skin, l, radius, housing),
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 
@@ -239,8 +183,9 @@ class DeviceShell extends StatelessWidget {
           right: radius - 4,
           height: l.screen.top,
           child: Row(children: [
-            MouldedButton('Minimise', cross: false, onTap: housing.minimise),
-            MouldedButton('Close', cross: true, onTap: housing.close),
+            MouldedButton('Minimise', print: KeyPrint.line, onTap: housing.minimise),
+            MouldedButton('Full screen', print: KeyPrint.grow, onTap: housing.toggleBig),
+            MouldedButton('Close', print: KeyPrint.cross, onTap: housing.close),
           ]),
         ),
     ]);
@@ -253,12 +198,21 @@ const _lip = 9.0;
 /// The black rim of an upright device's screen: at the top and sides, and at the bottom.
 const _screenSide = 11.0, _screenLip = 23.0;
 
+/// What is printed on a [MouldedButton].
+enum KeyPrint { line, grow, shrink, cross }
+
 /// A small key moulded into the top edge of the body. Its print shows when the pointer is near.
 class MouldedButton extends StatefulWidget {
-  const MouldedButton(this.label, {super.key, required this.cross, required this.onTap});
+  const MouldedButton(this.label, {super.key, required this.print, required this.onTap, this.scale = 1, this.width = 32});
   final String label;
-  final bool cross;
+  final KeyPrint print;
   final VoidCallback onTap;
+
+  /// Larger on the stereo.
+  final double scale;
+
+  /// Of the area that can be pressed.
+  final double width;
   @override
   State<MouldedButton> createState() => _MouldedButtonState();
 }
@@ -284,8 +238,8 @@ class _MouldedButtonState extends State<MouldedButton> {
               widget.onTap();
             },
             child: CustomPaint(
-              size: const Size(32, double.infinity),
-              painter: _KeyPainter(SkinScope.of(context), widget.cross, _over, _down),
+              size: Size(widget.width, double.infinity),
+              painter: _KeyPainter(SkinScope.of(context), widget.print, widget.scale, _over, _down),
             ),
           ),
         ),
@@ -293,14 +247,19 @@ class _MouldedButtonState extends State<MouldedButton> {
 }
 
 class _KeyPainter extends CustomPainter {
-  _KeyPainter(this.skin, this.cross, this.over, this.down);
+  _KeyPainter(this.skin, this.print, this.scale, this.over, this.down);
   final Skin skin;
-  final bool cross, over, down;
+  final KeyPrint print;
+  final double scale;
+  final bool over, down;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2 + 1);
-    final slot = RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: 26, height: 11), const Radius.circular(5.5));
+    canvas
+      ..translate(size.width / 2, size.height / 2 + 1)
+      ..scale(scale);
+    final slot =
+        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: 26, height: 11), const Radius.circular(5.5));
     canvas.drawRRect(slot, Paint()..color = mix(skin.shellShadow, _black, 0.45));
     canvas.drawRRect(slot.shift(const Offset(0, 0.75)),
         Paint()
@@ -318,21 +277,38 @@ class _KeyPainter extends CustomPainter {
                 ? [mix(skin.shell, _black, 0.22), mix(skin.shell, _black, 0.1)]
                 : [mix(skin.shell, _white, over ? 0.36 : 0.2), mix(skin.shell, _black, over ? 0.02 : 0.12)],
           ).createShader(key.outerRect));
-    if (!over && !down) return;
+    // With three of them, blank keys would be a guessing game.
+    final color = skin.shellPrint.withValues(alpha: over || down || scale > 1 ? 1 : 0.72);
     final ink = Paint()
-      ..color = skin.shellPrint
-      ..strokeWidth = 1.5
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = scale == 1 ? 1.5 : 1.2
       ..strokeCap = StrokeCap.round;
-    if (cross) {
-      canvas.drawLine(c + const Offset(-2.5, -2.5), c + const Offset(2.5, 2.5), ink);
-      canvas.drawLine(c + const Offset(-2.5, 2.5), c + const Offset(2.5, -2.5), ink);
-    } else {
-      canvas.drawLine(c + const Offset(-3.5, 0), c + const Offset(3.5, 0), ink);
+    switch (print) {
+      case KeyPrint.line:
+        canvas.drawLine(const Offset(-3.5, 0), const Offset(3.5, 0), ink);
+      case KeyPrint.cross:
+        canvas.drawLine(const Offset(-2.5, -2.5), const Offset(2.5, 2.5), ink);
+        canvas.drawLine(const Offset(-2.5, 2.5), const Offset(2.5, -2.5), ink);
+      case KeyPrint.grow:
+        canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 8, height: 5.5), ink);
+      case KeyPrint.shrink:
+        // The wide front, and the small upright player it turns into.
+        canvas.drawPath(
+            Path()
+              ..moveTo(-1.2, 2.75)
+              ..lineTo(-4.6, 2.75)
+              ..lineTo(-4.6, -2.75)
+              ..lineTo(3, -2.75)
+              ..lineTo(3, -1.6),
+            ink);
+        canvas.drawRect(const Rect.fromLTRB(1.6, 0, 4.6, 3), Paint()..color = color);
     }
   }
 
   @override
-  bool shouldRepaint(_KeyPainter o) => o.skin != skin || o.over != over || o.down != down;
+  bool shouldRepaint(_KeyPainter o) =>
+      o.skin != skin || o.print != print || o.scale != scale || o.over != over || o.down != down;
 }
 
 /// A small light in the bezel, on while music plays.
@@ -383,6 +359,30 @@ class _BezelPainter extends CustomPainter {
   bool shouldRepaint(_BezelPainter o) => o.skin != skin;
 }
 
+/// Fine moulded-plastic grain, made once and tiled.
+ui.Image get shellGrain {
+  if (_grain case final g?) return g;
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec);
+  final random = math.Random(3);
+  for (final colour in [_white.withValues(alpha: 0.05), _black.withValues(alpha: 0.055)]) {
+    c.drawPoints(
+      ui.PointMode.points,
+      [for (var i = 0; i < 5200; i++) Offset(random.nextInt(160) + 0.5, random.nextInt(160) + 0.5)],
+      Paint()
+        ..color = colour
+        ..isAntiAlias = false
+        ..strokeWidth = 1,
+    );
+  }
+  final p = rec.endRecording();
+  final g = p.toImageSync(160, 160);
+  p.dispose();
+  return _grain = g;
+}
+
+ui.Image? _grain;
+
 class _ShellPainter extends CustomPainter {
   _ShellPainter(this.skin, this.l, this.radius);
   final Skin skin;
@@ -390,29 +390,6 @@ class _ShellPainter extends CustomPainter {
 
   /// Zero where the shell runs on past the edges of the screen.
   final double radius;
-
-  /// Fine moulded-plastic grain, made once and tiled.
-  static ui.Image? _grain;
-  static ui.Image get _tile {
-    if (_grain case final g?) return g;
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
-    final random = math.Random(3);
-    for (final colour in [_white.withValues(alpha: 0.05), _black.withValues(alpha: 0.055)]) {
-      c.drawPoints(
-        ui.PointMode.points,
-        [for (var i = 0; i < 5200; i++) Offset(random.nextInt(160) + 0.5, random.nextInt(160) + 0.5)],
-        Paint()
-          ..color = colour
-          ..isAntiAlias = false
-          ..strokeWidth = 1,
-      );
-    }
-    final p = rec.endRecording();
-    final g = p.toImageSync(160, 160);
-    p.dispose();
-    return _grain = g;
-  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -428,7 +405,7 @@ class _ShellPainter extends CustomPainter {
     canvas.drawRRect(
         body,
         Paint()
-          ..shader = ImageShader(_tile, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage));
+          ..shader = ImageShader(shellGrain, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage));
     // One light edge, one shadow edge.
     final light = mix(skin.shell, _white, 0.38), dark = mix(skin.shellShadow, _black, 0.4);
     if (radius > 0) {

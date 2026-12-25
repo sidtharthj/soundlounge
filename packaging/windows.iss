@@ -3,7 +3,7 @@
 #ifndef Bundle
   #define Bundle "..\app\build\windows\x64\runner\Release"
 #endif
-#define AppVersion "2.2.0"
+#define AppVersion "2.3.0"
 
 [Setup]
 ; New id on purpose: this is a separate app from the old Sound Lounge 1.x.
@@ -12,6 +12,8 @@ AppName=SoundLounge
 AppVersion={#AppVersion}
 AppPublisher=SoundLounge
 DefaultDirName={localappdata}\Programs\SoundLounge Pocket
+; A folder others can write to would let them slip in a library, and an own choice could be any folder.
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -31,7 +33,9 @@ AppMutex=SoundLoungePocket.SingleInstance
 Name: desktopicon; Description: "Create a desktop shortcut"
 
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\data"; Check: InOwnFolder
+; Libraries of earlier versions that nothing would ever update again.
+Type: files; Name: "{app}\*.dll"; Check: InOwnFolder
 
 [Files]
 Source: "{#Bundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -44,3 +48,11 @@ Name: "{autodesktop}\SoundLounge"; Filename: "{app}\soundlounge.exe"; Tasks: des
 Filename: "{app}\soundlounge.exe"; Description: "Open SoundLounge"; Flags: nowait postinstall skipifsilent
 
 ; The library in %APPDATA%\SoundLounge (likes, playlists, tapes, own files) is kept on uninstall.
+
+[Code]
+// Versions up to 2.2 let the user choose a folder, which may hold other programs' files too.
+function InOwnFolder: Boolean;
+begin
+  Result := CompareText(ExpandConstant('{app}'), ExpandConstant('{localappdata}\Programs\SoundLounge Pocket')) = 0;
+end;
+

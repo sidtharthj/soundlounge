@@ -174,7 +174,7 @@ class _ClickWheelState extends State<ClickWheel> {
 const _white = Color(0xFFFFFFFF), _black = Color(0xFF000000);
 
 /// A stroke lit from the top left, for raised edges; swap the colours for sunken ones.
-Paint _edge(Rect r, Color topLeft, Color bottomRight, double width) => Paint()
+Paint edgePaint(Rect r, Color topLeft, Color bottomRight, double width) => Paint()
   ..style = PaintingStyle.stroke
   ..strokeWidth = width
   ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [topLeft, bottomRight])
@@ -191,7 +191,7 @@ class _MetalPainter extends CustomPainter {
     Rect at(double k) => Rect.fromCircle(center: c, radius: r * k);
     // Well.
     canvas.drawCircle(c, r, Paint()..color = mix(skin.shellShadow, _black, 0.5));
-    canvas.drawCircle(c, r - 0.75, _edge(at(1), mix(skin.shellShadow, _black, 0.6), mix(skin.shell, _white, 0.35), 1.5));
+    canvas.drawCircle(c, r - 0.75, edgePaint(at(1), mix(skin.shellShadow, _black, 0.6), mix(skin.shell, _white, 0.35), 1.5));
     // Contact shadow at the lower right, a plain ramp rather than a blur.
     canvas.drawCircle(
       c + Offset(r * 0.007, r * 0.012),
@@ -201,38 +201,11 @@ class _MetalPainter extends CustomPainter {
     // Lathe-turned metal catches the light in two opposite fans.
     final w = skin.wheel;
     final hi = mix(w, _white, 0.55), mid = w, lo = mix(w, _black, 0.17);
-    _drawFans(canvas, c, r * _ring, [mid, mix(w, _white, 0.22), mid, lo, mid, hi, mid, lo]);
-    canvas.drawCircle(c, r * _ring - 0.75, _edge(at(_ring), mix(w, _white, 0.75), mix(w, _black, 0.4), 1.5));
+    drawFans(canvas, c, r * _ring, [mid, mix(w, _white, 0.22), mid, lo, mid, hi, mid, lo]);
+    canvas.drawCircle(c, r * _ring - 0.75, edgePaint(at(_ring), mix(w, _white, 0.75), mix(w, _black, 0.4), 1.5));
     // Rim step: the knurled edge sits a little lower than the face.
-    canvas.drawCircle(c, r * _rim, _edge(at(_rim), mix(w, _black, 0.32), mix(w, _white, 0.6), 1.5));
-    canvas.drawCircle(c, r * _rim - 1.5, _edge(at(_rim), mix(w, _white, 0.7), mix(w, _black, 0.2), 1));
-  }
-
-  /// Blends evenly spaced [colors] around a disc. A SweepGradient would do, but Android's renderer
-  /// leaves black pixels along some of its stops.
-  static void _drawFans(Canvas canvas, Offset c, double radius, List<Color> colors) {
-    const steps = 144;
-    final points = <Offset>[], shades = <Color>[];
-    (Offset, Color) rim(int i) {
-      final t = i % steps / steps, at = t * colors.length, k = at.floor();
-      final a = t * 2 * math.pi;
-      return (
-        c + Offset(math.cos(a), math.sin(a)) * (radius + 1),
-        mix(colors[k], colors[(k + 1) % colors.length], at - k),
-      );
-    }
-
-    for (var i = 0; i < steps; i++) {
-      final (from, shade) = rim(i);
-      final (to, next) = rim(i + 1);
-      points.addAll([c, from, to]);
-      shades.addAll([mix(shade, next, 0.5), shade, next]);
-    }
-    canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: radius)));
-    canvas.drawColor(colors.first, BlendMode.srcOver);
-    canvas.drawVertices(ui.Vertices(ui.VertexMode.triangles, points, colors: shades), BlendMode.dst, Paint());
-    canvas.restore();
+    canvas.drawCircle(c, r * _rim, edgePaint(at(_rim), mix(w, _black, 0.32), mix(w, _white, 0.6), 1.5));
+    canvas.drawCircle(c, r * _rim - 1.5, edgePaint(at(_rim), mix(w, _white, 0.7), mix(w, _black, 0.2), 1));
   }
 
   @override
@@ -345,7 +318,7 @@ class _PrintPainter extends CustomPainter {
     final pressed = press == _Press.centre;
     final a = skin.accent;
     canvas.drawCircle(c, r * _gap, Paint()..color = mix(skin.wheel, _black, 0.68));
-    canvas.drawCircle(c, r * _gap, _edge(at(_gap), mix(skin.wheel, _black, 0.35), mix(skin.wheel, _white, 0.6), 1.5));
+    canvas.drawCircle(c, r * _gap, edgePaint(at(_gap), mix(skin.wheel, _black, 0.35), mix(skin.wheel, _white, 0.6), 1.5));
     final k = pressed ? _button - 0.008 : _button;
     canvas.drawCircle(
         c,
@@ -369,4 +342,31 @@ class _PrintPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PrintPainter o) => o.skin != skin;
+}
+
+/// Blends evenly spaced [colors] around a disc. A SweepGradient would do, but Android's renderer
+/// leaves black pixels along some of its stops.
+void drawFans(Canvas canvas, Offset c, double radius, List<Color> colors) {
+  const steps = 144;
+  final points = <Offset>[], shades = <Color>[];
+  (Offset, Color) rim(int i) {
+    final t = i % steps / steps, at = t * colors.length, k = at.floor();
+    final a = t * 2 * math.pi;
+    return (
+      c + Offset(math.cos(a), math.sin(a)) * (radius + 1),
+      mix(colors[k], colors[(k + 1) % colors.length], at - k),
+    );
+  }
+
+  for (var i = 0; i < steps; i++) {
+    final (from, shade) = rim(i);
+    final (to, next) = rim(i + 1);
+    points.addAll([c, from, to]);
+    shades.addAll([mix(shade, next, 0.5), shade, next]);
+  }
+  canvas.save();
+  canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: radius)));
+  canvas.drawColor(colors.first, BlendMode.srcOver);
+  canvas.drawVertices(ui.Vertices(ui.VertexMode.triangles, points, colors: shades), BlendMode.dst, Paint());
+  canvas.restore();
 }

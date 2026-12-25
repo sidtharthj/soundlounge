@@ -5,12 +5,20 @@ import '../core/models.dart';
 /// A list or tape leaves out the songs for which `track` returns null.
 
 const _maxText = 1000;
-const _maxUrl = 4000;
+const _maxId = 64;
 final _id = RegExp(r'^[a-z][a-z0-9]{0,31}:.+$', dotAll: true);
-final _control = RegExp(r'[\u0000-\u001f\u007f]+');
-final _controlExceptBreaks = RegExp(r'[\u0000-\u0009\u000b-\u001f\u007f]+');
+final _youTubeId = RegExp(r'^[\w-]{11}$');
+final _control = RegExp(r'[\u0000-\u001f\u007f-\u009f\u2028\u2029]+');
+final _controlExceptBreaks = RegExp(r'[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]+');
+
+/// Marks that turn the order of the text around them, also outside the title they came in.
+final _reordering = RegExp(r'[\u202a-\u202e\u2066-\u2069]');
 
 bool isTrackId(String id) => _id.hasMatch(id);
+bool isYouTubeId(String id) => _youTubeId.hasMatch(id);
+
+String youTubePage(String id) => 'https://www.youtube.com/watch?v=$id';
+String youTubeCover(String id) => 'https://img.youtube.com/vi/$id/hqdefault.jpg';
 
 /// Reads a track this app stored itself.
 Track storedTrack(Object? json) {
@@ -19,66 +27,74 @@ Track storedTrack(Object? json) {
   return t;
 }
 
-/// Reads a track from a share code or a backup file. Links that are not web pages are dropped, so
-/// they can never be opened or fetched. The path kept in the link of a `file:` track stays, but it
-/// is only for display: the library opens files the user added here and nothing else.
+/// Reads a track from a share code or a backup file. Addresses in there are never used: a cover or
+/// page somewhere else would tell its owner who opened the tape. They are made from the id instead.
 Track foreignTrack(Object? json) {
   final t = storedTrack(json);
   if (t.id.length > _maxText || t.duration > const Duration(days: 365)) {
     throw const FormatException('track out of range');
   }
+  if (t.isYouTube && !isYouTubeId(t.nativeId)) throw const FormatException('bad YouTube id');
   return Track(
     id: t.id,
     title: cleanText(t.title),
     artist: cleanText(t.artist),
     duration: t.duration,
     album: t.album == null ? null : cleanText(t.album!),
-    artUrl: _web(t.artUrl),
-    link: t.source == 'file' ? t.link : _web(t.link),
+    artUrl: t.isYouTube && t.artUrl != null ? youTubeCover(t.nativeId) : null,
+    link: t.isYouTube && t.link != null ? youTubePage(t.nativeId) : null,
     license: t.license == null ? null : cleanText(t.license!),
   );
 }
 
-/// Shortens very long text, replaces control characters, and replaces broken surrogate pairs, which
-/// Flutter refuses to draw. Line breaks survive only when [multiline] is set.
+/// Shortens very long text, replaces control characters, drops [_reordering] marks, and replaces broken
+/// surrogate pairs, which Flutter refuses to draw. Line breaks survive only when [multiline] is set.
 String cleanText(String s, {bool multiline = false}) {
   if (s.length > _maxText) s = s.substring(0, _maxText);
-  s = s.replaceAll(multiline ? _controlExceptBreaks : _control, ' ');
+  s = s.replaceAll(multiline ? _controlExceptBreaks : _control, ' ').replaceAll(_reordering, '');
   return String.fromCharCodes(s.runes.map((r) => r >= 0xD800 && r <= 0xDFFF ? 0xFFFD : r));
 }
 
-String? _web(String? url) {
-  if (url == null || url.length > _maxUrl) return null;
-  final uri = Uri.tryParse(url);
-  return uri != null && (uri.isScheme('https') || uri.isScheme('http')) && uri.host.isNotEmpty ? url : null;
-}
+Map<String, Object?> trackToJson(Track t) => t.toJson();
 
-Map<String, Object?> tapeToJson(Mixtape m) => {
+/// Without the path of the user's own file, which can hold the user's name. It is of no use elsewhere.
+Map<String, Object?> trackToBackup(Track t) => t.isFile ? (t.toJson()..remove('link')) : t.toJson();
+
+typedef PackTrack = Map<String, Object?> Function(Track t);
+
+Map<String, Object?> tapeToJson(Mixtape m, [PackTrack track = trackToJson]) => {
       'id': m.id,
       'title': m.title,
       'note': m.note,
       'label': m.labelColor,
       'minutes': m.minutes,
       'created': m.createdAt.microsecondsSinceEpoch,
-      'a': [for (final t in m.sideA) t.toJson()],
-      'b': [for (final t in m.sideB) t.toJson()],
+      'a': [...m.sideA.map(track)],
+      'b': [...m.sideB.map(track)],
     };
 
-Map<String, Object?> playlistToJson(Playlist l) => {
+Map<String, Object?> playlistToJson(Playlist l, [PackTrack track = trackToJson]) => {
       'id': l.id,
       'title': l.title,
       'created': l.createdAt.microsecondsSinceEpoch,
-      'tracks': [for (final t in l.tracks) t.toJson()],
+      'tracks': [...l.tracks.map(track)],
     };
 
 Playlist playlistFromJson(Object? json, Track? Function(Object?) track) {
   final j = (json as Map).cast<String, Object?>();
   return Playlist(
-    id: j['id']! as String,
+    id: _ownId(j['id']),
     title: cleanText(j['title']! as String),
     createdAt: _date(j['created']),
     tracks: List.unmodifiable({...(j['tracks']! as List).map(track).nonNulls}),
   );
+}
+
+/// The id of a playlist or tape.
+String _ownId(Object? json) {
+  final id = json! as String;
+  if (id.isEmpty || id.length > _maxId) throw const FormatException('bad id');
+  return id;
 }
 
 DateTime _date(Object? json) {
@@ -90,7 +106,7 @@ DateTime _date(Object? json) {
 Mixtape tapeFromJson(Object? json, Track? Function(Object?) track) {
   final j = (json as Map).cast<String, Object?>();
   return Mixtape(
-    id: j['id']! as String,
+    id: _ownId(j['id']),
     title: cleanText(j['title']! as String),
     note: cleanText(j['note']! as String, multiline: true),
     labelColor: j['label']! as int,

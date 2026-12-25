@@ -27,10 +27,10 @@ class PlaylistsScreen extends StatelessWidget {
           // Someone with playlists most likely wants one of them.
           initial: lists.isEmpty ? 0 : 1,
           header: lists.isEmpty
-              ? const MessagePanel(
+              ? MessagePanel(
                   glyph: Glyph.play,
                   title: 'No playlists yet',
-                  text: 'Make one here. To add a song, hold the centre button on it and choose Add to a playlist.',
+                  text: 'Make one here. $optionsHint on any song and choose Add to a playlist.',
                 )
               : null,
           rows: [
@@ -158,10 +158,10 @@ class PlaylistScreen extends StatelessWidget {
         final songs = l.tracks;
         return WheelList(
           header: songs.isEmpty
-              ? const MessagePanel(
+              ? MessagePanel(
                   glyph: Glyph.play,
                   title: 'No songs in it yet',
-                  text: 'Hold the centre button on any song and choose Add to a playlist.')
+                  text: '$optionsHint on any song and choose Add to a playlist.')
               : Padding(
                   padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
                   child: Text(playlistSize(l), style: readingText(skin.soft)),

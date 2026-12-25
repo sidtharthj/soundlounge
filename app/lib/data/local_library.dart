@@ -34,7 +34,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
   }
 
   static const maxRecent = 200;
-  static const _maxBackup = 50 * 1024 * 1024;
+  static const _maxBackup = 50 * 1024 * 1024, _maxBackupSongs = 100000;
 
   final Directory _dir;
   late final JsonStore _likedStore, _recentStore, _filesStore, _playlistsStore, _tapesStore, _settingsStore;
@@ -427,19 +427,25 @@ class LocalLibrary extends ChangeNotifier implements Library {
 
   // Backup
 
+  /// Settings about this device only: its account, window and tray, and the queue it was playing.
+  static bool _staysHere(String key) => const ['account.', 'window', 'tray', 'player'].any(key.startsWith);
+
   @override
   String exportBackup() => jsonEncode({
         'app': 'soundlounge',
         'version': JsonStore.schemaVersion,
-        'liked': [for (final t in _liked) t.toJson()],
-        'recent': [for (final t in _recent) t.toJson()],
-        'playlists': [for (final l in _playlists) playlistToJson(l)],
-        'mixtapes': [for (final m in _tapes) tapeToJson(m)],
+        'liked': [..._liked.map(trackToBackup)],
+        'recent': [..._recent.map(trackToBackup)],
+        'playlists': [for (final l in _playlists) playlistToJson(l, trackToBackup)],
+        'mixtapes': [for (final m in _tapes) tapeToJson(m, trackToBackup)],
         'settings': {
           for (final e in _settings.entries)
-            if (!e.key.startsWith('account.')) e.key: e.value,
+            if (!_staysHere(e.key)) e.key: e.value,
         },
       });
+
+  static const _tooLarge =
+      AppFailure(FailureKind.badLink, 'This file is too large to be a backup. Nothing was changed.');
 
   /// What is already here wins: playlists and tapes with the same id and settings that were set stay as they are,
   /// and imported likes and history go after the existing ones. Importing twice changes nothing.
@@ -447,14 +453,19 @@ class LocalLibrary extends ChangeNotifier implements Library {
   Future<int> importBackup(String json) async {
     const notABackup = 'This file is not a SoundLounge backup, or it is damaged. Nothing was changed.';
     if (json.length > _maxBackup) {
-      throw const AppFailure(FailureKind.badLink, 'This file is too large to be a backup. Nothing was changed.');
+      throw _tooLarge;
     }
     final List<Track> liked, recent;
     final List<Playlist> playlists;
     final List<Mixtape> tapes;
     final Map<String, Object> settings;
     _leftOut = 0;
-    Track? track(Object? x) => _known(foreignTrack(x));
+    var songs = 0;
+    Track? track(Object? x) {
+      if (++songs > _maxBackupSongs) throw _tooLarge;
+      return _known(foreignTrack(x));
+    }
+
     try {
       final j = jsonDecode(json) as Map;
       if (j['app'] != 'soundlounge') throw const FormatException('not a backup');
@@ -468,14 +479,16 @@ class LocalLibrary extends ChangeNotifier implements Library {
       playlists = [
         for (final l in j['playlists'] as List? ?? const []) _tidy(playlistFromJson(l, track)),
       ];
-      if (playlists.any((l) => l.id.isEmpty)) throw const FormatException('playlist without id');
       tapes = [for (final m in j['mixtapes'] as List) tapeFromJson(m, track)];
       for (final m in tapes) {
         final problem = whyNotATape(m);
         if (problem != null) throw FormatException(problem);
       }
-      settings = (j['settings'] as Map).cast<String, Object>().map(MapEntry.new);
-      if (!settings.values.every(_isSetting)) throw const FormatException('bad setting');
+      // First without what belongs to one device: older backups hold a whole queue there.
+      settings = (j['settings'] as Map).cast<String, Object>().map(MapEntry.new)..removeWhere((key, _) => _staysHere(key));
+      if (settings.length > 100 || !settings.values.every(_isSetting) || '$settings'.length > 100000) {
+        throw const FormatException('bad setting');
+      }
     } on AppFailure {
       rethrow;
     } catch (e) {
@@ -493,7 +506,6 @@ class LocalLibrary extends ChangeNotifier implements Library {
       for (final l in playlists) l.id: l,
       for (final l in _playlists) l.id: l,
     }.values.toList(), (l) => (l.id, l.createdAt));
-    settings.removeWhere((key, _) => key.startsWith('account.'));
     _settings = {...settings, ..._settings};
     _notify();
     await Future.wait([_likedStore, _recentStore, _playlistsStore, _tapesStore, _settingsStore].map((s) => s.save()));

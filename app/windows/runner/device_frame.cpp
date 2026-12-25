@@ -15,6 +15,9 @@ namespace {
 constexpr double kShort = 260, kLong = 400;
 constexpr double kGrip = 5;
 
+// FlutterWindow has 1 and 2.
+constexpr UINT_PTR kAnimateAgain = 3;
+
 constexpr const wchar_t kShadowClass[] = L"SOUNDLOUNGE_SHADOW";
 
 // The light comes from the top left. A tight layer where the device touches the
@@ -54,6 +57,13 @@ double Falloff(double d) {
   return table[static_cast<int>(std::clamp((d + 4) * 128, 0.0, 1024.0))];
 }
 
+// Windows shows and hides it along with the device, but it would do so over a
+// device that fills the screen too. UpdateShadow alone decides.
+LRESULT CALLBACK ShadowProc(HWND shadow, UINT message, WPARAM wparam, LPARAM lparam) {
+  if (message == WM_SHOWWINDOW && lparam != 0) return 0;
+  return DefWindowProc(shadow, message, wparam, lparam);
+}
+
 }  // namespace
 
 RECT DeviceFrame::StartBounds(int width, int height) {
@@ -86,7 +96,7 @@ void DeviceFrame::Attach(HWND window) {
   DeleteObject(nothing);
 
   WNDCLASS shadow_class = {};
-  shadow_class.lpfnWndProc = DefWindowProc;
+  shadow_class.lpfnWndProc = ShadowProc;
   shadow_class.hInstance = GetModuleHandle(nullptr);
   shadow_class.lpszClassName = kShadowClass;
   RegisterClass(&shadow_class);
@@ -119,6 +129,7 @@ LRESULT CALLBACK DeviceFrame::ContentProc(HWND content, UINT message, WPARAM wpa
 }
 
 LRESULT DeviceFrame::HitTest(POINT at) const {
+  if (IsZoomed(window_)) return HTCLIENT;
   RECT r;
   GetWindowRect(window_, &r);
   const double scale = Scale(), w = r.right - r.left, h = r.bottom - r.top;
@@ -149,6 +160,42 @@ void DeviceFrame::KeepUsable(WPARAM edge, RECT* r) const {
   }
 }
 
+// Windows' own way of enlarging would stretch the picture of the small device.
+void DeviceFrame::Animate(bool on) {
+  const BOOL off = !on;
+  DwmSetWindowAttribute(window_, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof(off));
+}
+
+void DeviceFrame::AllowMaximise(bool on) {
+  const LONG_PTR style = GetWindowLongPtr(window_, GWL_STYLE);
+  SetWindowLongPtr(window_, GWL_STYLE, on ? style | WS_MAXIMIZEBOX : style & ~WS_MAXIMIZEBOX);
+}
+
+// Windows would stop at the taskbar, and gets the size wrong on second monitors.
+void DeviceFrame::Cover(WINDOWPOS* pos) {
+  RECT at;
+  GetWindowRect(window_, &at);
+  if (!(pos->flags & SWP_NOMOVE)) OffsetRect(&at, pos->x - at.left, pos->y - at.top);
+  if (!(pos->flags & SWP_NOSIZE)) {
+    at.right = at.left + pos->cx;
+    at.bottom = at.top + pos->cy;
+  }
+  MONITORINFO monitor = {sizeof(monitor)};
+  if (!GetMonitorInfo(MonitorFromRect(&at, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+  const RECT& all = monitor.rcMonitor;
+  pos->x = all.left;
+  pos->y = all.top;
+  pos->cx = all.right - all.left;
+  pos->cy = all.bottom - all.top;
+  pos->flags = (pos->flags & ~(SWP_NOMOVE | SWP_NOSIZE)) | SWP_NOCOPYBITS;
+  if (!IsWindowVisible(window_)) return;
+  if (shadow_) ShowWindow(shadow_, SW_HIDE);
+  // Flutter draws the large picture before the window grows around it, or the
+  // small one would lie in the corner of the screen meanwhile. FlutterWindow has
+  // usually seen to that already, but not when Windows itself asked for the size.
+  if (content_) MoveWindow(content_, 0, 0, pos->cx, pos->cy, FALSE);
+}
+
 std::optional<LRESULT> DeviceFrame::Handle(UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
     case WM_NCCALCSIZE:
@@ -172,6 +219,33 @@ std::optional<LRESULT> DeviceFrame::Handle(UINT message, WPARAM wparam, LPARAM l
       info->ptMaxTrackSize = {16384, 16384};
       return 0;
     }
+    case WM_SYSCOMMAND:
+      switch (wparam & 0xFFF0) {
+        case SC_MAXIMIZE:
+          Animate(false);
+          break;
+        case SC_MOVE:
+        case SC_SIZE:
+          if (IsZoomed(window_)) return 0;
+          break;
+      }
+      break;
+    case WM_TIMER:
+      if (wparam != kAnimateAgain) break;
+      KillTimer(window_, kAnimateAgain);
+      if (!IsZoomed(window_)) Animate(true);
+      return 0;
+    case WM_WINDOWPOSCHANGING: {
+      auto* pos = reinterpret_cast<WINDOWPOS*>(lparam);
+      const UINT still = SWP_NOMOVE | SWP_NOSIZE;
+      if (IsZoomed(window_) && !IsIconic(window_) && (pos->flags & still) != still) Cover(pos);
+      break;
+    }
+    case WM_DISPLAYCHANGE:
+      // Any size will do, see above.
+      if (IsZoomed(window_) && !IsIconic(window_))
+        SetWindowPos(window_, nullptr, 0, 0, 1, 1, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+      break;
     case WM_SIZING:
       KeepUsable(wparam, reinterpret_cast<RECT*>(lparam));
       return TRUE;
@@ -179,7 +253,12 @@ std::optional<LRESULT> DeviceFrame::Handle(UINT message, WPARAM wparam, LPARAM l
       if (wparam == HTCAPTION) {
         // The body is being dragged; this returns when it is let go. Flutter saw
         // the button go down but not up again.
+        if (IsZoomed(window_)) return 0;
+        // An object lies where it is put: without the box, the edges of the
+        // screen do not make it larger.
+        AllowMaximise(false);
         DefWindowProc(window_, message, wparam, lparam);
+        AllowMaximise(true);
         POINT at;
         GetCursorPos(&at);
         ScreenToClient(content_, &at);
@@ -193,7 +272,12 @@ std::optional<LRESULT> DeviceFrame::Handle(UINT message, WPARAM wparam, LPARAM l
 
 void DeviceFrame::UpdateShadow() {
   if (!shadow_) return;
-  if (!IsWindowVisible(window_) || IsIconic(window_)) {
+  const bool big = IsZoomed(window_);
+  if (big != was_big_ && !IsIconic(window_)) {
+    was_big_ = big;
+    if (!big) SetTimer(window_, kAnimateAgain, 500, nullptr);
+  }
+  if (big || !IsWindowVisible(window_) || IsIconic(window_)) {
     ShowWindow(shadow_, SW_HIDE);
     return;
   }

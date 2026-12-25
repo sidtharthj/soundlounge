@@ -65,6 +65,9 @@ class WheelInputScope extends InheritedWidget {
   bool updateShouldNotify(WheelInputScope oldWidget) => oldWidget.input != input;
 }
 
+/// From this width on, a row puts its second line beside the first.
+const wideRows = 520.0;
+
 class WheelList extends StatefulWidget {
   const WheelList({
     super.key,
@@ -203,6 +206,12 @@ class WheelListState extends State<WheelList> {
     (r.onMore ?? r.onSelect)?.call();
   }
 
+  bool _options() {
+    final more = widget.rows.isEmpty ? null : widget.rows[_at].onMore;
+    more?.call();
+    return more != null;
+  }
+
   bool _menu() => widget.onMenu?.call() ?? false;
 
   @override
@@ -212,6 +221,7 @@ class WheelListState extends State<WheelList> {
       ..onTurn = _turn
       ..onSelect = _select
       ..onHold = _hold
+      ..onOptions = _options
       ..onMenu = _menu;
     if (_at > 0) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _reveal() : null);
   }
@@ -231,6 +241,7 @@ class WheelListState extends State<WheelList> {
         ..onTurn = null
         ..onSelect = null
         ..onHold = null
+        ..onOptions = null
         ..onMenu = null;
     }
     _scroll.dispose();
@@ -238,16 +249,39 @@ class WheelListState extends State<WheelList> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _list);
+
+  BoxConstraints? _box;
+
+  /// The display has another size, as when the player turns into the stereo and back. Keeps the same row at
+  /// the top, and the selected one in sight if it was.
+  void _refit(List<double> tops, double viewport) {
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions || tops.length != _tops.length || tops.length < 2) return;
+    final p = _scroll.position, h = _headerHeight, y = p.pixels - h;
+    final seen = _tops[_at + 1] > y && _tops[_at] < y + p.viewportDimension;
+    if (y > -0.5) {
+      final first = math.max(0, _tops.lastIndexWhere((t) => t <= y + 0.5));
+      var to = tops[first];
+      if (seen && tops[_at + 1] > to + viewport) to = tops.firstWhere((t) => t >= tops[_at + 1] - viewport - 0.5);
+      // Before the rows are placed, so that not one frame is wrong.
+      p.correctPixels(h + (seen ? math.min(to, tops[_at]) : to));
+    }
+    if (seen) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _reveal() : null);
+  }
+
+  Widget _list(BuildContext context, BoxConstraints box) {
     final skin = SkinScope.of(context);
     final scaler = MediaQuery.textScalerOf(context);
+    final wide = box.maxWidth >= wideRows;
     final one = math.max(44.0, scaler.scale(21) * 1.15 + 18).roundToDouble();
     final two = math.max(56.0, scaler.scale(20) * 1.15 + scaler.scale(14.5) * 1.3 + 14).roundToDouble();
     final rows = widget.rows;
     final tops = List<double>.filled(rows.length + 1, 0);
     for (var i = 0; i < rows.length; i++) {
-      tops[i + 1] = tops[i] + (rows[i].sub == null ? one : two);
+      tops[i + 1] = tops[i] + (rows[i].sub == null || wide ? one : two);
     }
+    if (_box != box) _refit(tops, box.maxHeight);
+    _box = box;
     _tops = tops;
     return Stack(children: [
       Positioned.fill(
@@ -258,39 +292,40 @@ class WheelListState extends State<WheelList> {
               if (n is ScrollStartNotification) _dragged = n.dragDetails != null;
               return n is ScrollEndNotification && _settle(n);
             },
-            child: LayoutBuilder(builder: (context, box) => CustomScrollView(
-            controller: _scroll,
-            physics: const ClampingScrollPhysics(),
-            slivers: [
-              if (widget.header != null)
-                SliverToBoxAdapter(child: _wheelArea(_Measured(onHeight: (h) => _headerSize = h, child: widget.header!))),
-              SliverVariedExtentList(
-                itemExtentBuilder: (i, _) => i < rows.length ? tops[i + 1] - tops[i] : null,
-                delegate: SliverChildBuilderDelegate(
-                  childCount: rows.length,
-                  (context, i) => _wheelArea(_Row(
-                    row: rows[i],
-                    selected: i == _at,
-                    skin: skin,
-                    onTap: () {
-                      // Rows hidden at the bottom edge cannot be pressed by accident.
-                      final cut = _cut();
-                      if (cut != null && _headerHeight + _tops[i] - _scroll.offset >= cut - 0.5) return;
-                      select(i);
-                      rows[i].onSelect?.call();
-                    },
-                    onMore: rows[i].onMore == null
-                        ? null
-                        : () {
-                            select(i);
-                            rows[i].onMore!();
-                          },
-                  )),
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const ClampingScrollPhysics(),
+              slivers: [
+                if (widget.header != null)
+                  SliverToBoxAdapter(child: _wheelArea(_Measured(onHeight: (h) => _headerSize = h, child: widget.header!))),
+                SliverVariedExtentList(
+                  itemExtentBuilder: (i, _) => i < rows.length ? tops[i + 1] - tops[i] : null,
+                  delegate: SliverChildBuilderDelegate(
+                    childCount: rows.length,
+                    (context, i) => _wheelArea(_Row(
+                      row: rows[i],
+                      selected: i == _at,
+                      width: box.maxWidth,
+                      skin: skin,
+                      onTap: () {
+                        // Rows hidden at the bottom edge cannot be pressed by accident.
+                        final cut = _cut();
+                        if (cut != null && _headerHeight + _tops[i] - _scroll.offset >= cut - 0.5) return;
+                        select(i);
+                        rows[i].onSelect?.call();
+                      },
+                      onMore: rows[i].onMore == null
+                          ? null
+                          : () {
+                              select(i);
+                              rows[i].onMore!();
+                            },
+                    )),
+                  ),
                 ),
-              ),
-              SliverLayoutBuilder(builder: (_, _) => SliverToBoxAdapter(child: SizedBox(height: _tail(box.maxHeight)))),
-            ],
-          )),
+                SliverLayoutBuilder(builder: (_, _) => SliverToBoxAdapter(child: SizedBox(height: _tail(box.maxHeight)))),
+              ],
+            ),
           ),
         ),
       ),
@@ -354,7 +389,8 @@ class _CutPainter extends CustomPainter {
   final Color bg;
   @override
   void paint(Canvas canvas, Size size) {
-    if (cut() case final y?) canvas.drawRect(Rect.fromLTRB(0, y, size.width, size.height), Paint()..color = bg);
+    // A dot further than the edge, which may lie between two pixels.
+    if (cut() case final y?) canvas.drawRect(Rect.fromLTRB(0, y, size.width, size.height + 1), Paint()..color = bg);
   }
 
   @override
@@ -384,9 +420,11 @@ class _BarPainter extends CustomPainter {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.row, required this.selected, required this.skin, required this.onTap, this.onMore});
+  const _Row(
+      {required this.row, required this.selected, required this.width, required this.skin, required this.onTap, this.onMore});
   final WheelRow row;
   final bool selected;
+  final double width;
   final Skin skin;
   final VoidCallback onTap;
   final VoidCallback? onMore;
@@ -395,7 +433,12 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = selected ? skin.bg : skin.ink;
     final soft = selected ? skin.bg : skin.soft;
-    final r = row;
+    final r = row, wide = width >= wideRows;
+    // Silver on silver could not be seen.
+    final marker = selected && contrast(skin.accent, skin.ink) < 1.6 ? skin.bg : skin.accent;
+    final label = Marquee(r.label,
+        style: r.quiet ? readingText(ink, size: 16, height: 1.15) : pixelText(ink, r.sub == null || wide ? 21 : 20),
+        run: selected);
     return Semantics(
       button: r.onSelect != null,
       selected: selected,
@@ -415,7 +458,7 @@ class _Row extends StatelessWidget {
             padding: const EdgeInsets.only(left: 14, right: 14),
             child: Row(children: [
               if (r.playing)
-                Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.play, color: skin.accent))
+                Padding(padding: const EdgeInsets.only(right: 10), child: PixelIcon(Glyph.play, color: marker))
               else if (r.glyph case final g?)
                 Padding(
                   padding: const EdgeInsets.only(right: 10),
@@ -423,28 +466,43 @@ class _Row extends StatelessWidget {
                 ),
               if (r.swatch case final c?)
                 Container(width: 10, height: 24, margin: const EdgeInsets.only(right: 12), color: c),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Marquee(r.label,
-                        style: r.quiet ? readingText(ink, size: 16, height: 1.15) : pixelText(ink, r.sub == null ? 21 : 20),
-                        run: selected),
-                    if (r.sub case final s?)
-                      Text(s, style: readingText(soft, size: 14.5), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-              if (r.detail case final d?)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 150),
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 10),
-                    child: Text(d, style: pixelText(soft, 18), maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (wide) ...[
+                Expanded(child: label),
+                // Counted from the right, so that it lines up from row to row whatever stands before the title.
+                if (r.sub case final s?)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 18),
+                    child: SizedBox(
+                      width: width * 0.27,
+                      child: Text(s, style: readingText(soft, size: 16.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+              ] else
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      label,
+                      if (r.sub case final s?)
+                        Text(s, style: readingText(soft, size: 14.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
                   ),
                 ),
-              if (selected && onMore != null)
+              if (r.detail case final d?)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                      minWidth: wide && r.sub != null ? MediaQuery.textScalerOf(context).scale(64) : 0,
+                      maxWidth: wide ? width * 0.36 : 150),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: Text(d,
+                        style: pixelText(soft, 18), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right),
+                  ),
+                ),
+              if (!selected && wide && onMore != null)
+                const SizedBox(width: 44)
+              else if (selected && onMore != null)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onMore,
@@ -460,6 +518,9 @@ class _Row extends StatelessWidget {
     );
   }
 }
+
+/// Longer lines are hard to follow.
+const readingWidth = 580.0;
 
 /// Title, a sentence and an optional picture, used above the ways forward in empty and error states.
 class MessagePanel extends StatelessWidget {
@@ -480,7 +541,8 @@ class MessagePanel extends StatelessWidget {
         Text(title, style: pixelText(skin.ink, 24, weight: 600)),
         if (text.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(text, style: readingText(skin.ink, size: 15.5)),
+          ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: readingWidth), child: Text(text, style: readingText(skin.ink, size: 15.5))),
         ],
       ]),
     );

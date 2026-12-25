@@ -1,10 +1,18 @@
 # SoundLounge Pocket: summary
-Last updated: 25 Dec 2026. Version 2.2.0.
+Last updated: 25 Dec 2026. Version 2.3.0.
 
 ## Where things are
 - The app is in `app/`. It replaced SoundLounge 1.x, which stays in the git history up to `3ab709c`.
 - Installers land in `packaging/out/` (not in git). The Mac app is built by GitHub: `.github/workflows/mac.yml`.
 - Product idea and rules: `docs/PRODUCT.md`. Design: `docs/DESIGN.md`.
+
+## New in 2.3
+- **The stereo.** Filling the screen of a computer, the pocket player becomes a hi-fi receiver: tuning dial, two knobs, keys for
+  every page, the queue in view, and the picture always top right. F11 or the middle window button switches; it always starts small.
+- Two colours: Black and silver, Blue and white. + and - change the volume.
+- **Security round**, described in `SECURITY.md`: signing out is checked, backups hold no file paths, files that are really
+  lists of addresses are refused, addresses in tapes and backups are rebuilt, tighter rules for the web view, Android, the
+  installer, the Windows program itself and GitHub's build.
 
 ## New in 2.2
 - YouTube is the only online source. Spotify, Audius, the Internet Archive and all downloading are gone.
@@ -21,6 +29,7 @@ Last updated: 25 Dec 2026. Version 2.2.0.
 ## How it fits together
 - `lib/audio/device_player.dart` owns the queue. `routing_engine.dart` sends a song to the local engine or the YouTube player.
 - `lib/youtube/`: the official IFrame player in a web view. It pauses when it is hidden or smaller than 200x200 pixels.
+- `lib/stereo/`: the full-screen face. `lib/screens/device_app.dart` chooses between it and `lib/device/device_shell.dart`.
 - `lib/desktop/`: window and tray. `lib/screens/account.dart`: signing in.
 
 ## Decisions
@@ -37,6 +46,9 @@ Last updated: 25 Dec 2026. Version 2.2.0.
 - No sync between devices. It needs a Google Cloud project made by the owner. Until then: export and import a file.
 
 ## Checked
+- 2.3: 410 automated tests pass, analyzer clean. An independent review found 11 faults; all are fixed.
+- 2.3 on Windows, 1920x1080 at 125%, in the real window (debug build): filling the screen and back to the same place by key,
+  button and system shortcut, minimised, hidden and closed while large. A YouTube song played on through six switches.
 - 2.2: 299 automated tests pass, analyzer clean. Tests of removed features went with them.
 - 2.2 on Windows, 1920x1080 at 125%: starts at 261x408, remembers its place.
 - 2.2, YouTube on Windows: all 20 well-known songs played at the starting size.
@@ -50,7 +62,8 @@ Last updated: 25 Dec 2026. Version 2.2.0.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
-- 2.2 on the Mac. GitHub builds it once this is pushed.
+- 2.3 on the Mac: the full screen, its animation, and typing after coming back. GitHub builds the app and starts it, no more.
+- 2.3 on Android: the notification's buttons and headset keys, since two parts are closed to other apps now.
 - A real phone, unplugging headphones, calls, vibration, battery use.
 - Mac: playing music, dragging and resizing, menu bar icon, sign-in, own files.
 - Windows: clicking through the tray menu, other display scalings, a second monitor.
@@ -60,5 +73,8 @@ Last updated: 25 Dec 2026. Version 2.2.0.
 - The Windows installer is unsigned, so SmartScreen may warn. The Mac app is not notarised.
 
 ## Building
-- See the README. Memory was tight on the first computer: run one build or the emulator at a time.
+- See the README. Every version becomes a GitHub release with the Windows setup, the APK and the Mac disk image.
+- A build contains the path of its folder. For a release, build a clean copy (`git archive`) in a folder that names nobody, for
+  example through a `subst` drive. Android then needs `kotlin.incremental=false` in the copy's `gradle.properties`.
+- Memory was tight on the first computer: run one build or the emulator at a time.
 - `app/tool/youtube_check.dart` plays 20 well-known songs silently to see whether YouTube's player still works.

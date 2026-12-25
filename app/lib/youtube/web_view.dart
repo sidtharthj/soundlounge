@@ -26,29 +26,100 @@ abstract interface class PlayerWeb {
 
 typedef OpenPlayerWeb = Future<PlayerWeb> Function(void Function(Map<String, Object?> event) onEvent);
 
+Future<Directory> _profile() async => Directory(p.join((await getApplicationSupportDirectory()).path, 'web'));
+
+/// Lies beside the browser's folder once the user has signed out.
+File _forgetNote(Directory profile) => File('${profile.path}.forget');
+
+/// Signing out clears cookies and websites' data, but not the list of visited pages or what was typed
+/// into forms. The browser holds those files open, so its whole folder goes before the next start.
+@visibleForTesting
+Future<void> dropForgottenProfile(Directory profile) async {
+  final note = _forgetNote(profile), old = Directory('${profile.path}.old');
+  try {
+    if (await old.exists()) await old.delete(recursive: true);
+    if (!await note.exists()) return;
+    // All of it or, when something still uses it, nothing until next time.
+    if (await profile.exists()) await profile.rename(old.path);
+    if (await old.exists()) await old.delete(recursive: true);
+    await note.delete();
+  } on FileSystemException catch (e) {
+    debugPrint('The old browser data could not be removed yet: $e');
+  }
+}
+
+Future<void>? _dropped;
+
 Future<void> _prepare() async {
   if (!Platform.isWindows) return;
   if (await WindowsWebViewController.getWebViewVersion() == null) {
     throw const AppFailure(FailureKind.unavailable,
         'YouTube needs Microsoft Edge WebView2, which this computer does not have. Install it from Microsoft, then try again.');
   }
+  final profile = await _profile();
+  await (_dropped ??= dropForgottenProfile(profile));
   await WindowsWebViewController.ensureEnvironment(
-    userDataPath: p.join((await getApplicationSupportDirectory()).path, 'web'),
+    userDataPath: profile.path,
     // Songs are started with the wheel, which the page cannot tell from starting by itself.
     additionalArguments: '--autoplay-policy=no-user-gesture-required',
   );
 }
 
-Future<WebViewController> _newView() async {
+Future<WebViewController> _newView([
+  PlatformWebViewControllerCreationParams params = const PlatformWebViewControllerCreationParams(
+      mediaPlaybackPolicy: WebViewMediaPlaybackPolicy.allowWithoutUserGesture),
+]) async {
   await _prepare();
-  final view = WebViewController(mediaPlaybackPolicy: WebViewMediaPlaybackPolicy.allowWithoutUserGesture);
-  await view.setJavaScriptMode(JavaScriptMode.unrestricted);
-  return view;
+  final view = WebViewController.fromPlatformCreationParams(params);
+  try {
+    await view.setJavaScriptMode(JavaScriptMode.unrestricted);
+    // Neither YouTube's player nor a sign-in needs the camera or the microphone. Left alone, some systems ask the user.
+    await view.platform.setOnPlatformPermissionRequest((r) => r.deny().ignore());
+    // On the Mac nothing is downloaded unless the app takes care of it.
+    if (!Platform.isMacOS) {
+      await view.setDownloadDelegate(
+          WebViewDownloadDelegate(onDownloadRequest: (_) => const WebViewDownloadDecision.cancel()));
+    }
+    if (view.platform case final AndroidWebViewController android) {
+      await android.setAllowFileAccess(false);
+      await android.setAllowContentAccess(false);
+      await android.setGeolocationEnabled(false);
+      await android.setMixedContentMode(MixedContentMode.neverAllow);
+    }
+    return view;
+  } catch (_) {
+    view.platform.closeWebViewSession().ignore();
+    rethrow;
+  }
 }
 
+/// Any site, because adverts lead anywhere, but only a safe connection. Never another app's own scheme.
+@visibleForTesting
+bool mayOpenOutside(Uri? url) =>
+    url != null && url.isScheme('https') && url.host.isNotEmpty && url.userInfo.isEmpty;
+
 void _openOutside(Uri? url) {
-  if (url == null || (url.scheme != 'https' && url.scheme != 'http')) return;
-  launchUrl(url, mode: LaunchMode.externalApplication).ignore();
+  if (mayOpenOutside(url)) launchUrl(url!, mode: LaunchMode.externalApplication).ignore();
+}
+
+/// Windows the user asked for open in their own browser. Those a page opens by itself do not.
+Future<void> _newWindow(WebViewNewWindowRequest<WebViewController> r) async {
+  final url = r.url;
+  await r.reject();
+  if (r.isUserGesture ?? true) _openOutside(url);
+}
+
+/// What the page around the player said, or null when it was somebody else or makes no sense. On Android
+/// the frames inside it, YouTube's and those of its adverts, can speak here too.
+@visibleForTesting
+Map<String, Object?>? playerEvent(JavaScriptMessage m) {
+  if (m.isMainFrame == false || m.message.length > 1000) return null;
+  try {
+    final said = jsonDecode(m.message);
+    return said is Map<String, Object?> ? said : null;
+  } on FormatException {
+    return null;
+  }
 }
 
 class SystemPlayerWeb implements PlayerWeb {
@@ -65,17 +136,11 @@ class SystemPlayerWeb implements PlayerWeb {
             .setAcceptThirdPartyCookies(android, true);
       }
       await view.addJavaScriptChannel('Host', onMessageReceived: (m) {
-        final Object? said;
-        try {
-          said = jsonDecode(m.message);
-        } on FormatException {
-          return;
-        }
-        if (said is Map<String, Object?>) onEvent(said);
+        if (playerEvent(m) case final said?) onEvent(said);
       });
       await view.setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (r) {
-          if (!r.isMainFrame || r.url.startsWith(youTubeAppPage) || r.url.startsWith('about:')) {
+          if (!r.isMainFrame || r.url == youTubeAppPage || r.url == 'about:blank') {
             return NavigationDecision.navigate;
           }
           _openOutside(Uri.tryParse(r.url));
@@ -83,11 +148,7 @@ class SystemPlayerWeb implements PlayerWeb {
         },
       ));
       // The YouTube logo, titles and adverts lead to the user's own browser.
-      await view.setNewWindowDelegate((r) async {
-        final url = r.url;
-        await r.reject();
-        _openOutside(url);
-      });
+      await view.setNewWindowDelegate(_newWindow);
       await view.setOnProcessFailed((_) => onEvent(const {'e': 'crash'}));
       if (Platform.isWindows) {
         // WebView2 gives a page loaded as text no address, so ours is answered at its address instead.
@@ -130,10 +191,8 @@ class BrowserSignIn implements SignInWindow {
   bool _closed = false;
 
   Future<WebViewController> _open() async {
-    await _prepare();
-    final view = WebViewController.fromPlatformCreationParams(
+    final view = await _newView(
         const WindowsWebViewControllerCreationParams(popupWindowPolicy: WindowsPopupWindowPolicy.allow));
-    await view.setJavaScriptMode(JavaScriptMode.unrestricted);
     void answer(bool? v) => _asked?.isCompleted == false ? _asked!.complete(v) : null;
     await view.setNavigationDelegate(NavigationDelegate(
       // Google sends those who are signed in straight on to YouTube.
@@ -159,7 +218,11 @@ class BrowserSignIn implements SignInWindow {
       final view = await (_view ??= _open());
       await view.loadRequest(_signInStart);
       final ok = await asked.future.timeout(const Duration(seconds: 20), onTimeout: () => null);
-      if (ok ?? false) onSignedIn();
+      if (ok ?? false) {
+        onSignedIn();
+        final note = _forgetNote(await _profile());
+        if (await note.exists()) await note.delete();
+      }
       return ok;
     } catch (e) {
       debugPrint('The sign-in could not be looked up: $e');
@@ -174,6 +237,12 @@ class BrowserSignIn implements SignInWindow {
     _closed = true;
     _view?.then((v) => v.platform.closeWebViewSession()).ignore();
   }
+}
+
+/// Tells the screen around a [SignInView] whose page it shows now, as there is no address bar.
+class SignInPlace extends Notification {
+  const SignInPlace(this.host);
+  final String host;
 }
 
 /// Google's sign-in page, in the same browser profile as the player.
@@ -203,17 +272,13 @@ class _SignInViewState extends State<SignInView> {
       setState(() => _view = view);
       await view.setNavigationDelegate(NavigationDelegate(
         // Schools and companies send their users on to a sign-in page of their own, so any safe site may follow.
-        onNavigationRequest: (r) => !r.isMainFrame || r.url.startsWith('https://') || r.url.startsWith('about:')
+        onNavigationRequest: (r) => !r.isMainFrame || r.url.startsWith('https://') || r.url == 'about:blank'
             ? NavigationDecision.navigate
             : NavigationDecision.prevent,
         onUrlChange: (c) => _look(c.url),
         onPageStarted: _look,
       ));
-      await view.setNewWindowDelegate((r) async {
-        final url = r.url;
-        await r.reject();
-        _openOutside(url);
-      });
+      await view.setNewWindowDelegate(_newWindow);
       await view.loadRequest(_signInStart);
     } catch (e) {
       debugPrint('The sign-in page did not open: $e');
@@ -222,6 +287,8 @@ class _SignInViewState extends State<SignInView> {
   }
 
   void _look(String? url) {
+    if (!mounted) return;
+    if (Uri.tryParse(url ?? '')?.host case final host? when host.isNotEmpty) SignInPlace(host).dispatch(context);
     final to = signInOutcome(url);
     if (to != null) _finish(to);
   }
@@ -248,7 +315,7 @@ class _SignInViewState extends State<SignInView> {
 /// True once the user is back on YouTube, false when Google refuses this kind of browser, null in between.
 bool? signInOutcome(String? url) {
   final uri = Uri.tryParse(url ?? '');
-  if (uri == null) return null;
+  if (uri == null || !uri.isScheme('https')) return null;
   if (const {'www.youtube.com', 'm.youtube.com'}.contains(uri.host) && uri.path == '/') return true;
   if (uri.host == 'accounts.google.com' &&
       (uri.path.contains('/signin/rejected') || uri.toString().contains('disallowed_useragent'))) {
@@ -257,8 +324,17 @@ bool? signInOutcome(String? url) {
   return null;
 }
 
+/// Throws [AppFailure] when the sign-in may still be there.
 Future<void> forgetWebsites() async {
   await _prepare();
-  final result = await WebViewDataManager().clearAllWebsiteData();
-  debugPrint('YouTube data cleared: $result');
+  if (Platform.isWindows) await _forgetNote(await _profile()).create();
+  checkForgotten(await WebViewDataManager().clearAllWebsiteData());
+}
+
+@visibleForTesting
+void checkForgotten(WebViewDataClearingResult result) {
+  if (result.clearedDataTypes.contains(WebViewDataType.cookies)) return;
+  throw AppFailure(FailureKind.storage,
+      'Your account could not be removed from this app. Close SoundLounge, open it again and sign out once more.',
+      result.failures);
 }
