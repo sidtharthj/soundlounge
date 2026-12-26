@@ -87,6 +87,14 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 - No sync between devices. It needs a Google Cloud project made by the owner. Until then: export and import a file.
 
 ## Checked
+- 2.5: 570 automated tests pass, analyzer clean.
+- 2.5 on Windows, the real app: an old playlist becomes a mixtape with its songs; files play, pause and end; side B follows by
+  itself; swapped, rewound and repeated by hand; the sounds; search; a YouTube song.
+- 2.5, taking over from SoundLounge on Windows, with stand-ins for both programs: the old program, folder and shortcuts go, the
+  choice of a desktop icon stays, installing again and uninstalling work.
+- 2.5, Mac, on GitHub's computer: the same with files and a mixtape; the window and the stereo; an update is fetched and its window
+  opens. YouTube's player answered there, but refused the song it was given, so a song on a Mac is still to be heard.
+- 2.5, Android emulator, release build: update from 2.4 with a playlist, which is a mixtape afterwards and plays a YouTube song.
 - 2.4: 448 automated tests pass, analyzer clean.
 - 2.4 on Windows, the real app: files play, pause and end; a tape loads, is swapped, rewound by hand and by repeat; search; a YouTube
   song. About 250 MB of memory. The last small changes before the release were checked by the automated tests only.
@@ -113,6 +121,7 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
+- The 2.5 setup over a real, used SoundLounge on Windows.
 - 2.3 on the Mac: the full screen's animation, switching during a song, and typing after coming back.
 - A real phone, unplugging headphones, calls, vibration, battery use.
 - Mac: a YouTube song playing to the end, how the music and the tape sounds are heard, dragging and resizing, menu bar icon, sign-in, own files.
