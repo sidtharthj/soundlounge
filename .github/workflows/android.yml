@@ -42,7 +42,7 @@ jobs:
         working-directory: app
         run: |
           flutter pub get --enforce-lockfile
-          flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 -t tool/player_check.dart
+          flutter build apk --release --split-per-abi --target-platform android-x64 -t tool/player_check.dart
       - name: Play music
         run: |
           timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
