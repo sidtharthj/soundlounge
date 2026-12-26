@@ -126,7 +126,7 @@ Last updated: 26 Dec 2026. Version 2.7.0.
 - 2.7.0 on Windows, the real app: MP3, AAC, ALAC, FLAC, OGG, Opus and WAV play, know their length, seek and end; an odd file name; a damaged
   file says so; a mixtape with all its moves; two libraries in sync over a pretend Google; a playlist from a file; a YouTube song.
 - 2.7.0, Mac, on GitHub's computer: the same songs, mixtape and sync, all with exact lengths. YouTube's song stays on loading there.
-- 2.7.0, Android emulator, release build: the same, and a YouTube song.
+- 2.7.0, Android emulator, release build: the same, and a YouTube song, here and at GitHub. There the released APK also took the place of 2.6.0 and opened.
 - The Windows setup and the APK of 2.7.0 were built from `fc6c69c`. What came after it changes only the Mac app and the checks.
 - 2.6.0: 703 automated tests pass, analyzer clean. Two independent security reviews, of the app and of everything around it: nothing
   that lets others run programs, read files or take over an account. What they did find in the app is fixed: a prepared backup could
@@ -176,6 +176,7 @@ Last updated: 26 Dec 2026. Version 2.7.0.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
+- 2.7.0: running the Windows setup over an older version, and whether a library is kept through Android's update; neither has changed.
 - 2.7.0: the sync with the real Google. It needs the owner's key.
 - 2.6.0: signing in to Google or Spotify for playlists, and the way back into the Android app from Spotify's page.
 - 2.5.1 on Android: only its signature, version and contents were looked at.
