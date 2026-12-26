@@ -110,6 +110,10 @@ Last updated: 26 Dec 2026. Version 2.6.0.
   the 130 packages has a known vulnerability (OSV), but mpv on Windows is from 2023, so only known kinds of songs get to it.
 - 2.6.0 on Windows, the real app: files, a mixtape with all its moves, the sounds, a playlist from a file whose songs are found
   on YouTube, search, a YouTube song.
+- 2.6.0, Android emulator, release build: update from 2.5.1 with the color kept; two typed songs are found, become a mixtape,
+  play, and are there after a forced stop.
+- 2.6.0, Mac, on GitHub's computer: the same as on Windows, but its YouTube song may not be played outside YouTube, so a song on a
+  Mac is still to be heard. An update is fetched and its window opens.
 - 2.5.1, Mac, on GitHub's computer: the app fetched 2.5.1 from inside itself and opened its window.
 - 2.5.1: 574 automated tests pass, analyzer clean.
 - 2.5.1 on Windows, the real app: files, a mixtape with all its moves, the sounds, search, a YouTube song. On GitHub's Mac the same,
