@@ -291,6 +291,8 @@ Future<void> _sync(LocalLibrary here, String dir, String tape, Future<bool> Func
   await b.start();
   final signed = await a.signIn((_) {}) && await b.signIn((_) {});
   await a.now();
+  // The first round of this one may have been over before the other had written anything.
+  await b.now();
   await b.now();
   final songs = here.mixtape(tape)!.songs;
   say('the other device has the mixtapes', signed && there.mixtapes.length == here.mixtapes.length,
