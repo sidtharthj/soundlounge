@@ -15,10 +15,16 @@ Google's or Spotify's own page: once per device for the sync, and each time Phon
    with **YouTube Data API v3**: that is for the playlists.
 3. Open **Google Auth Platform** (in some places it is called *OAuth consent screen*) and press **Get started**.
    App name `PhonL`, your e-mail twice, audience **External**.
-4. Under **Audience**, press **Publish app**, so that it says **In production**. While it says *Testing*, Google ends every
+4. Under **Branding**, fill in these three as well and press **Save**. The page does not say so, but without them **Publish app** stays grey.
+   - Application home page: `https://github.com/sidtharthj/PhonL`
+   - Application privacy policy link: `https://github.com/sidtharthj/PhonL/blob/main/docs/PRIVACY.md`
+   - Authorized domains, **Add domain**: `github.com`
+
+   Leave the logo empty: with one, Google wants to verify the app.
+5. Under **Audience**, press **Publish app**, so that it says **In production**. While it says *Testing*, Google ends every
    sign-in after seven days, and the sync with it. You do not have to send anything in for verification.
-5. Under **Clients**, press **Create client** and choose the type **TVs and Limited Input devices**.
-6. Copy the **Client ID** and the **Client secret**.
+6. Under **Clients**, press **Create client** and choose the type **TVs and Limited Input devices**.
+7. Copy the **Client ID** and the **Client secret**.
 
 The sync asks only for a folder of its own in your Drive, so Google signs you in without further ado. For the playlists Google may warn
 that it has not verified the app. It is your own app: press **Advanced**, then **Go to PhonL**. Google lets at most 100 people
