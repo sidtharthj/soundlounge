@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 45
     env:
       APP: com.soundlounge.soundlounge
+      # Its two tools look for it in different places otherwise.
+      ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +32,7 @@ jobs:
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager emulator platform-tools 'system-images;android-34;google_apis;x86_64' > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n phone -k 'system-images;android-34;google_apis;x86_64' -d pixel_6
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.txt 2>&1 &
       - name: Get Flutter

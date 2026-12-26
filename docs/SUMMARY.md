@@ -19,6 +19,10 @@ Last updated: 26 Dec 2026. Version 2.7.0.
 - Signing out of the playlists no longer ends the sign-in at Google, as that would end the sync everywhere.
 - **Windows plays files with its own build of mpv 0.42 and FFmpeg 9.1** instead of one from 2023: `packaging/decoder/`, `app/windows/mpv/`.
   Windows' own player was tried first and turned down: it showed wrong lengths and hung on a damaged file.
+- On a Mac the player is told to be exact about lengths. Left to guess, it was off by almost two seconds in a minute of OGG.
+- `app/tool/player_check.dart` now plays every kind of file, an odd name, a damaged file, and syncs two libraries over a pretend Google.
+  GitHub runs it on a Mac with every push and on an Android emulator when asked (`android.yml`).
+- The Mac run used to call itself a success although a check had failed: its test for that never stopped it. Now it does.
 
 ## New in 2.6
 - **Bringing in playlists** (`lib/bring/`, pages in `lib/screens/bring.dart`), under Mixtapes. Files: Google Takeout, Spotify's data, CSV,
@@ -117,6 +121,13 @@ Last updated: 26 Dec 2026. Version 2.7.0.
 - The web version waits, as decided in December 2026.
 
 ## Checked
+- 2.7.0: 777 automated tests pass, analyzer clean. An independent review of the sync found ten faults, three of which could have lost
+  songs: closing during a round, a failed save, and dropping a song that was picked up. All are fixed, each of the three with a test.
+- 2.7.0 on Windows, the real app: MP3, AAC, ALAC, FLAC, OGG, Opus and WAV play, know their length, seek and end; an odd file name; a damaged
+  file says so; a mixtape with all its moves; two libraries in sync over a pretend Google; a playlist from a file; a YouTube song.
+- 2.7.0, Mac, on GitHub's computer: the same songs, mixtape and sync, all with exact lengths. YouTube's song stays on loading there.
+- 2.7.0, Android emulator, release build: the same, and a YouTube song.
+- The Windows setup and the APK of 2.7.0 were built from `fc6c69c`. What came after it changes only the Mac app and the checks.
 - 2.6.0: 703 automated tests pass, analyzer clean. Two independent security reviews, of the app and of everything around it: nothing
   that lets others run programs, read files or take over an account. What they did find in the app is fixed: a prepared backup could
   break the Search page or turn off the search for updates, an old browser folder could keep a sign-in, and smaller things. None of
@@ -165,6 +176,7 @@ Last updated: 26 Dec 2026. Version 2.7.0.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
+- 2.7.0: the sync with the real Google. It needs the owner's key.
 - 2.6.0: signing in to Google or Spotify for playlists, and the way back into the Android app from Spotify's page.
 - 2.5.1 on Android: only its signature, version and contents were looked at.
 - 2.3 on the Mac: the full screen's animation, switching during a song, and typing after coming back.
@@ -185,6 +197,5 @@ Last updated: 26 Dec 2026. Version 2.7.0.
 - Memory was tight on the first computer: run one build or the emulator at a time.
 - Gradle's download can time out when one of GitHub's servers is unreachable. Fetching the zip into its folder under
   `~/.gradle/wrapper/dists` with curl helps; Gradle checks it.
-- `app/tool/player_check.dart` plays files, a tape with all its moves and a YouTube song in the real app, and says what happened.
 - The README's pictures: `flutter test test/stereo/store_shots_test.dart`, then `python packaging/pictures.py`.
 - `app/tool/youtube_check.dart` plays 20 well-known songs silently to see whether YouTube's player still works.
