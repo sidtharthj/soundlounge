@@ -91,7 +91,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
     for (final e in (settings.items as Map? ?? const {}).entries) {
       if (_isSetting(e.value)) _settings[e.key as String] = e.value as Object;
     }
-    if (settings.items != null && !settings.clean) _settingsStore.save().ignore();
+    if (_switchesToLevels(_settings) || settings.items != null && !settings.clean) _settingsStore.save().ignore();
   }
 
   /// One bad entry costs that entry, not the list. The file as it was is kept beside the new one.
@@ -400,6 +400,18 @@ class LocalLibrary extends ChangeNotifier implements Library {
 
   // Settings
 
+  /// Up to 2.5.0 the sounds had two switches besides their levels. What was off is a level of 0 now, and what was
+  /// on is on where it would be off at first, as on phones. Tells whether there was a switch.
+  static bool _switchesToLevels(Map<String, Object> settings) {
+    final presses = settings.remove('click'), tape = settings.remove('tapeSound');
+    for (final part in const ['wheel', 'press', 'volume', 'scroll', 'key']) {
+      if (presses == false) settings['level_$part'] = 0;
+      if (presses == true) settings.putIfAbsent('level_$part', () => 6);
+    }
+    if (tape == false) settings['level_tape'] = 0;
+    return presses != null || tape != null;
+  }
+
   static bool _isSetting(Object? v) => v is bool || v is String || v is int || v is double && v.isFinite;
 
   @override
@@ -484,6 +496,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
       if (settings.length > 100 || !settings.values.every(_isSetting) || '$settings'.length > 100000) {
         throw const FormatException('bad setting');
       }
+      _switchesToLevels(settings);
     } on AppFailure {
       rethrow;
     } catch (e) {

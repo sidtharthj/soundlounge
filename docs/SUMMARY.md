@@ -1,5 +1,5 @@
 # PhonL: summary
-Last updated: 26 Dec 2026. Version 2.5.0.
+Last updated: 26 Dec 2026. Version 2.5.1.
 
 ## Where things are
 - The app is in `app/`. The app was called SoundLounge up to version 2.4. Version 1.x was another program, which stays in the git history up to `3ab709c`.
@@ -13,7 +13,8 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 - On Windows the library moves from `%APPDATA%\SoundLounge` to `%APPDATA%\PhonL` at the first start (`lib/data/app_folder.dart`), and the
   setup runs the old app's uninstaller, which leaves the library alone.
 - **Mixtapes are the only playlists.** A `Mixtape` is a playlist with two sides and no limit on songs or minutes. When a side is over
-  the deck turns the tape and the other side plays (`Player.onward`); shuffle and repeat cover both sides.
+  the deck turns the tape and the other side plays (`Player.onward`); repeat covers both sides. Shuffle is set once for the whole mixtape
+  and mixes each side by itself: the songs of the two never mingle.
 - **Playlists from before** become mixtapes at the first start, half of the songs on each side. `playlists.json` is kept beside the
   library under another name. Old backups and mixtape codes are still read. New codes are version 2, which 2.4 politely refuses,
   and so are new backups.
@@ -23,7 +24,8 @@ Last updated: 26 Dec 2026. Version 2.5.0.
   Android: the system asks. Mac: the sandboxed app may not replace itself, so it opens the disk image and the user drags the app over.
   Only release builds look. Every release needs its three files, named as before, or that system finds no update.
 - **Sounds** for the wheel, the knobs, the stereo's keys and presses (`app/assets/make_presses.py`), each with a level in
-  **Settings > Sound volume**. On at first on computers, off on phones. Windows plays several at once (`windows_voices.dart`).
+  **Settings > Sound volume**, where a level of 0 is off; there are no other switches. On at first on computers, off on
+  phones. The loudest level is half of what the files hold (`SoundPart.loudness`). Windows plays several at once (`windows_voices.dart`).
 - Putting a tape in and turning it over sound like a real deck: separate touches of plastic, measured from a recording and rebuilt.
 - A tape fills its holder in every window size. In 2.4 it was drawn too small at most of them, and sat in a corner.
 - The stereo's right-hand knob is called Scroll. Keys, knob names and MENU are printed in Righteous, with its letters set apart.
@@ -32,7 +34,7 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 - **The cassette deck** (`lib/screens/deck.dart`, drawn by `deck_view.dart`). Playing a tape puts it in the deck: it slides in, the door
   shuts, the reels wind while it plays. Side swap and rewind are on Now playing, on the stereo beside the deck, and next to a video.
   With repeat on, the player waits while the tape rewinds.
-- The deck's sounds are made by `app/assets/make_tape.py`; nothing is recorded. **Settings > Tape sounds** turns them off.
+- The deck's sounds are made by `app/assets/make_tape.py`; nothing is recorded. **Settings > Sound volume > Tape deck** sets them.
 - YouTube's picture makes way for the deck while the tape is handled and once a side has ended. Nothing plays then.
 - **Search while typing:** five songs, 0.45 s after the last letter. After YouTube refuses one, it waits until the user presses Enter.
 - **Back** is in the title strip of every page and the last row of every list. Choosing something no longer leaves the page.
@@ -87,7 +89,8 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 - No sync between devices. It needs a Google Cloud project made by the owner. Until then: export and import a file.
 
 ## Checked
-- 2.5: 570 automated tests pass, analyzer clean.
+- 2.5.1: 574 automated tests pass, analyzer clean.
+- 2.5.0: 570 automated tests pass, analyzer clean.
 - 2.5 on Windows, the real app: an old playlist becomes a mixtape with its songs; files play, pause and end; side B follows by
   itself; swapped, rewound and repeated by hand; the sounds; search; a YouTube song.
 - 2.5, taking over from SoundLounge on Windows, with stand-ins for both programs: the old program, folder and shortcuts go, the

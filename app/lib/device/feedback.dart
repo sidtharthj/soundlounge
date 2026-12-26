@@ -39,6 +39,9 @@ enum SoundPart {
   /// Only the stereo has it.
   final bool stereo;
   static const levels = 10;
+
+  /// How loud [level] is, from 0 to 1. Even the highest leaves the music in front.
+  static double loudness(int level) => level.clamp(0, levels) / levels / 2;
   String get setting => 'level_$name';
 }
 
@@ -67,7 +70,7 @@ abstract interface class WheelFeedback {
   /// While a level is being set the wheel itself is silent, so that only [sample] is heard.
   SoundPart? setting;
 
-  /// The sound of [setting] at [level], whether sounds are on or not.
+  /// The sound of [setting] at [level].
   void sample(int level);
   void dispose();
 }
@@ -93,8 +96,8 @@ class NoFeedback implements WheelFeedback {
 
 /// Reads its settings through callbacks so changes apply at once.
 class DeviceFeedback implements WheelFeedback {
-  DeviceFeedback({required this.clickOn, required this.hapticsOn, required this.tapeOn, required this.stereo, required this.level});
-  final bool Function() clickOn, hapticsOn, tapeOn;
+  DeviceFeedback({required this.hapticsOn, required this.stereo, required this.level});
+  final bool Function() hapticsOn;
 
   /// Whether it has knobs and heavy keys at the moment, rather than a wheel.
   final bool Function() stereo;
@@ -143,7 +146,7 @@ class DeviceFeedback implements WheelFeedback {
       case null:
         return;
       case SoundPart.tape:
-        _tape(TapeSound.stop, level / SoundPart.levels);
+        _tape(TapeSound.stop, SoundPart.loudness(level));
       case final part:
         final now = _since.elapsedMilliseconds;
         if (now - _lastSample < 60) return;
@@ -152,13 +155,11 @@ class DeviceFeedback implements WheelFeedback {
     }
   }
 
-  void _sound(PressSound what) {
-    if (clickOn()) _play(what, level(what.part));
-  }
+  void _sound(PressSound what) => _play(what, level(what.part));
 
   void _play(PressSound what, int level) {
     if (level <= 0) return;
-    final volume = level.clamp(0, SoundPart.levels) / SoundPart.levels;
+    final volume = SoundPart.loudness(level);
     // On Android each take needs a player of its own, so there are fewer.
     final takes = !Platform.isAndroid ? 3 : (what == PressSound.wheel ? 2 : 1);
     final asset = 'assets/${what.name}_${(_take = (_take + 1) % 3) % takes + 1}.wav';
@@ -172,8 +173,7 @@ class DeviceFeedback implements WheelFeedback {
   }
 
   @override
-  void tape(TapeSound sound, double volume) =>
-      _tape(sound, tapeOn() ? volume * level(SoundPart.tape).clamp(0, SoundPart.levels) / SoundPart.levels : 0);
+  void tape(TapeSound sound, double volume) => _tape(sound, volume * SoundPart.loudness(level(SoundPart.tape)));
 
   Future<void> _tape(TapeSound sound, double volume) async {
     final asked = ++_asked;

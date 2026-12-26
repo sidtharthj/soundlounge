@@ -86,13 +86,37 @@ void main() {
       expect(l.recent.take(2).map((t) => t.id), ['youtube:100', 'youtube:204']);
     });
 
+    test('the switches of earlier versions become levels, from a file and from a backup', () async {
+      const parts = ['level_wheel', 'level_press', 'level_volume', 'level_scroll', 'level_key', 'level_tape'];
+      List<int> levels(LocalLibrary l) => [for (final p in parts) l.setting(p, -1)];
+      dir.createSync(recursive: true);
+      for (final (old, now) in [
+        ('"click":false,"tapeSound":false,"level_press":4', [0, 0, 0, 0, 0, 0]),
+        ('"click":true,"tapeSound":true,"level_press":4', [6, 4, 6, 6, 6, -1]),
+        ('"level_press":4', [-1, 4, -1, -1, -1, -1]),
+      ]) {
+        doc('settings.json').writeAsStringSync('{"version":1,"items":{$old}}');
+        for (var i = 0; i < 2; i++) {
+          final l = await open();
+          expect([...levels(l), l.setting('click', 'none'), l.setting('tapeSound', 'none')], [...now, 'none', 'none']);
+          await l.close();
+        }
+      }
+      dir.deleteSync(recursive: true);
+      final l = await open(), j = jsonDecode(l.exportBackup()) as Map<String, dynamic>;
+      j['settings'] = {'click': false, 'level_key': 9};
+      await l.setSetting('level_wheel', 3);
+      await l.importBackup(jsonEncode(j));
+      expect([...levels(l), l.setting('click', 'none')], [3, 0, 0, 0, 0, -1, 'none']);
+    });
+
     test('settings check types', () async {
       final l = await open();
       await l.setSetting('volume', 1);
-      await l.setSetting('click', false);
+      await l.setSetting('haptics', false);
       expect(l.setting('volume', 0.3), 1.0);
-      expect(l.setting('click', true), isFalse);
-      expect(l.setting('click', 7), 7);
+      expect(l.setting('haptics', true), isFalse);
+      expect(l.setting('haptics', 7), 7);
       expect(l.setting('none', 'x'), 'x');
       await expectLater(l.setSetting('volume', double.nan), failure(FailureKind.storage));
       await expectLater(l.setSetting('volume', [1]), failure(FailureKind.storage));

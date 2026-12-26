@@ -82,11 +82,9 @@ class App {
     nav = DeviceNav('Home', (_) => const HomeScreen());
     this.feedback = feedback ??
         DeviceFeedback(
-          clickOn: () => library.setting('click', pressSoundsAtFirst),
           stereo: () => onStereo,
           level: soundLevel,
           hapticsOn: () => system.hasHaptics && library.setting('haptics', true),
-          tapeOn: () => library.setting('tapeSound', true),
         );
     input = WheelInput(nav: nav, player: player, feedback: this.feedback, openSearch: openSearch, busy: () => deck.motion.value != null);
     deck = TapeDeck(this);
@@ -147,22 +145,26 @@ class App {
       () => next ? player.playNext(t) : player.addToQueue(t),
       done: next ? 'Playing next.' : 'Added to the queue.');
 
-  /// Puts the tape in the deck, where it can be seen, and plays it in its own order.
-  void playTape(Mixtape m, TapeSide side, [int start = 0]) {
-    unawaited(deck.play(m, side, start: start, shuffle: false));
+  /// Puts the tape in the deck, where it can be seen, and plays it in its own order. A song chosen from the tape that
+  /// is in already leaves shuffle as it is: that is set once for the whole mixtape.
+  void playTape(Mixtape m, TapeSide side, [int? start]) {
+    final stays = start != null && deck.loaded?.tape.id == m.id;
+    unawaited(deck.play(m, side, start: start ?? 0, shuffle: stays ? null : false));
     openNowPlaying();
   }
 
-  /// The whole mixtape with the songs of each side mixed.
+  /// Mixes the side that is up, or else the first one. The other side is mixed as well once the tape gets there, but
+  /// the songs of the two never mingle.
   void shuffleTape(Mixtape m) {
-    unawaited(deck.play(m, m.sideA.isEmpty ? TapeSide.b : TapeSide.a, shuffle: true));
+    final up = deck.loaded, side = up?.tape.id == m.id ? up!.side : TapeSide.a;
+    unawaited(deck.play(m, m.side(side).isEmpty ? otherSide(side) : side, shuffle: true));
     openNowPlaying();
   }
 
-  /// A phone answers a press by buzzing, and is used among other people.
-  bool get pressSoundsAtFirst => !system.hasHaptics;
+  int soundLevel(SoundPart part) => library.setting(part.setting, normalLevel(part));
 
-  int soundLevel(SoundPart part) => library.setting(part.setting, part.normal);
+  /// A phone answers a press by buzzing, and is used among other people, so there only the tape is heard at first.
+  int normalLevel(SoundPart part) => system.hasHaptics && part != SoundPart.tape ? 0 : part.normal;
 
   void toggleShuffle() => attempt(() => player.setShuffle(!player.state.value.shuffle));
 

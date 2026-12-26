@@ -81,8 +81,21 @@ void main() {
     expect(heard.take().take(2), ['up', 'press'], reason: 'the real one leaves out the press');
   });
 
+  test('a level is half as loud as its number, and never above the music', () {
+    expect([for (final l in [-1, 0, 6, 10, 11]) SoundPart.loudness(l)], [0, 0, 0.3, 0.5, 0.5]);
+  });
+
+  testWidgets('on a phone only the tape is heard at first, on a computer everything', (t) async {
+    final r = Rig();
+    List<int> levels() => [for (final p in SoundPart.values) r.app.soundLevel(p)];
+    expect(levels(), [0, 0, 0, 0, 0, 10]);
+    r.system.hasHaptics = false;
+    expect(levels(), [6, 6, 6, 6, 6, 10]);
+  });
+
   testWidgets('each sound has a level: press, turn, press', (t) async {
     final heard = Heard(), r = Rig(feedback: heard);
+    r.system.hasHaptics = false;
     await show(t, r);
     unawaited(r.app.nav.push('Sound volume', (_) => const SoundScreen()));
     await settle(t);

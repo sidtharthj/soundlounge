@@ -211,7 +211,7 @@ void main() {
     await choose(t, r, 'Shuffle');
     await tapeIn(t);
     expect((r.app.nav.top.name, r.player.state.value.shuffle), ('now', true));
-    expect(m.sideA, contains(r.player.state.value.current));
+    expect(m.sideB, contains(r.player.state.value.current), reason: 'the side that is up');
   });
 
   testWidgets('with side A blank it plays side B, and pressing a blank side fills it', (t) async {

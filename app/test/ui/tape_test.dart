@@ -292,6 +292,34 @@ void main() {
       expect(p.now.queue, m.sideA);
     });
 
+    deck('one shuffle holds for the whole mixtape, and mixes only the side that is up', (p, _) async {
+      final m = Mixtape(id: 'long', title: 'Long', createdAt: DateTime(2026), sideA: songs.sublist(0, 6), sideB: songs.sublist(4));
+      p.library.mixtapes = [m];
+      void mixed(TapeSide side) {
+        expect((p.now.shuffle, p.app.deck.playing!.side), (true, side));
+        expect(p.now.queue, unorderedEquals(m.side(side)));
+      }
+
+      p.app.playTape(m, TapeSide.b);
+      await p.wait(3);
+      p.app.shuffleTape(m);
+      await p.wait(3);
+      mixed(TapeSide.b);
+      for (final side in [TapeSide.a, TapeSide.b]) {
+        p.app.deck.swap();
+        await p.wait(3);
+        mixed(side);
+      }
+      p.app.playTape(m, TapeSide.a, 2);
+      await p.wait(3);
+      mixed(TapeSide.a);
+      expect(p.now.current, m.sideA[2]);
+      // Play is for the order on the tape.
+      p.app.playTape(m, TapeSide.a);
+      await p.wait(3);
+      expect((p.now.shuffle, p.now.queue.first), (false, m.sideA.first));
+    });
+
     deck('a song queued in between is played, and the tape goes on after it', (p, m) async {
       p.app.playTape(m, TapeSide.a, 3);
       await p.wait(3);

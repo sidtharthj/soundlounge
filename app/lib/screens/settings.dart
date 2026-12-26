@@ -14,7 +14,7 @@ import '../stereo/stereo_scope.dart';
 import 'app.dart';
 import 'update.dart';
 
-const appVersion = '2.5.0';
+const appVersion = '2.5.1';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -32,8 +32,6 @@ class SettingsScreen extends StatelessWidget {
       listenable: Listenable.merge([lib, app.updates?.state]),
       builder: (_, _) => WheelList(rows: [
         WheelRow('Color', detail: Skin.at(lib.setting('skin', 0)).name, chevron: true, onSelect: () => open('Color', const SkinScreen())),
-        toggle('Button sounds', 'click', app.pressSoundsAtFirst),
-        toggle('Tape sounds', 'tapeSound', true),
         WheelRow('Sound volume', chevron: true, onSelect: () => open('Sound volume', const SoundScreen())),
         if (app.system.hasHaptics) toggle('Vibration', 'haptics', true),
         toggle('Pixel covers', 'pixelArt', true),
@@ -108,48 +106,36 @@ class _SoundScreenState extends State<SoundScreen> {
     final app = _app, lib = app.library, stereo = StereoScope.of(context) || desktopHousing != null;
     return ListenableBuilder(
       listenable: lib,
-      builder: (_, _) {
-        final off = [
-          if (!lib.setting('click', app.pressSoundsAtFirst)) 'Button sounds',
-          if (!lib.setting('tapeSound', true)) 'Tape sounds',
-        ];
-        return WheelList(
-          key: _list,
-          onTurn: _turn,
-          onMenu: () {
-            if (_part == null) return false;
+      builder: (_, _) => WheelList(
+        key: _list,
+        onTurn: _turn,
+        onMenu: () {
+          if (_part == null) return false;
+          setState(_keep);
+          return true;
+        },
+        rows: [
+          for (final p in SoundPart.values)
+            if (stereo || !p.stereo)
+              () {
+                final here = p == _part, level = here ? _level : app.soundLevel(p).clamp(0, SoundPart.levels);
+                final words = level == 0 ? 'Off' : '${level * 100 ~/ SoundPart.levels}%';
+                return WheelRow(p.label,
+                    glyph: here ? Glyph.move : null,
+                    detail: words,
+                    semantics: here ? '${p.label}, $words. Turn to change it, press when done' : null,
+                    onSelect: () => _press(p));
+              }(),
+          WheelRow('Reset all', onSelect: () {
             setState(_keep);
-            return true;
-          },
-          header: off.isEmpty
-              ? null
-              : MessagePanel(
-                  title: '${off.join(' and ')} are off',
-                  text: 'Turn them on in Settings to hear these while you use the player.',
-                ),
-          rows: [
-            for (final p in SoundPart.values)
-              if (stereo || !p.stereo)
-                () {
-                  final here = p == _part, level = here ? _level : app.soundLevel(p).clamp(0, SoundPart.levels);
-                  final words = level == 0 ? 'Off' : '${level * 100 ~/ SoundPart.levels}%';
-                  return WheelRow(p.label,
-                      glyph: here ? Glyph.move : null,
-                      detail: words,
-                      semantics: here ? '${p.label}, $words. Turn to change it, press when done' : null,
-                      onSelect: () => _press(p));
-                }(),
-            WheelRow('Reset all', onSelect: () {
-              setState(_keep);
-              app.attempt(() async {
-                for (final p in SoundPart.values) {
-                  if (app.soundLevel(p) != p.normal) await lib.setSetting(p.setting, p.normal);
-                }
-              }, done: 'All sounds are reset.');
-            }),
-          ],
-        );
-      },
+            app.attempt(() async {
+              for (final p in SoundPart.values) {
+                if (app.soundLevel(p) != app.normalLevel(p)) await lib.setSetting(p.setting, app.normalLevel(p));
+              }
+            }, done: 'All sounds are reset.');
+          }),
+        ],
+      ),
     );
   }
 }
