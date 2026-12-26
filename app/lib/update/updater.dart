@@ -198,6 +198,10 @@ class Updater {
     if (file == null || next == null) return;
     try {
       if (!await file.exists()) throw const AppFailure(FailureKind.storage, 'The downloaded update is gone, so try again.');
+      // It may have waited for hours since it was checked.
+      if ((await sha256.bind(file.openRead()).first).toString() != next.sha256) {
+        throw const AppFailure(FailureKind.unavailable, 'The downloaded update was changed by something, so it was not used. Try again.');
+      }
       await installer.install(file);
     } catch (e) {
       _file = null;

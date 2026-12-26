@@ -27,6 +27,8 @@ import 'source/youtube_source.dart';
 import 'youtube/youtube_player.dart';
 
 Future<void> main() async {
+  // What went wrong can hold searches and file names, which are nobody else's business.
+  if (kReleaseMode) debugPrint = (_, {wrapWidth}) {};
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     for (final font in const ['Pixelify Sans', 'Atkinson Hyperlegible', 'Righteous']) {

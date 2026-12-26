@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 
 import '../core/models.dart';
+import '../data/codec.dart' show cleanText;
 import '../device/pixel.dart';
 import '../device/pixel_field.dart';
 import '../device/skin.dart';
@@ -125,7 +126,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   List<String> _recent(App app) {
     try {
-      return (jsonDecode(app.library.setting('searches', '[]')) as List).cast<String>();
+      final list = jsonDecode(app.library.setting('searches', '[]')) as List;
+      return [for (final s in list.whereType<String>().take(_maxRecent)) cleanText(s)];
     } on Object {
       return const []; // damaged, so start again
     }

@@ -25,7 +25,12 @@ Future<Directory> moveIn(Directory now, Directory old) async {
     all.sort((a, b) => (p.basename(b.path) == 'library' ? 1 : 0) - (p.basename(a.path) == 'library' ? 1 : 0));
     for (final one in all) {
       final name = p.basename(one.path), to = p.join(now.path, name);
-      if (await FileSystemEntity.type(to) != FileSystemEntityType.notFound) continue;
+      if (await FileSystemEntity.type(to) != FileSystemEntityType.notFound) {
+        // The browser's folder was held when the rest moved, and a new one has taken its place. The old one may still
+        // hold a sign-in, which signing out would not reach.
+        if (name == 'web') await one.delete(recursive: true);
+        continue;
+      }
       try {
         await one.rename(to);
       } on FileSystemException {

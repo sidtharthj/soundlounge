@@ -78,13 +78,13 @@ void main() {
     expect(parseId3([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0], Uint8List(0)), isEmpty);
   });
 
-  test('lists of addresses are not taken for songs', () async {
-    Future<bool> isList(List<int> bytes) =>
-        isPlaylistInDisguise(File('${dir.path}/song.mp3')..writeAsBytesSync(bytes));
+  test('only songs are taken for songs', () async {
+    Future<bool> song(List<int> bytes) =>
+        isSong(File('${dir.path}/song.mp3')..writeAsBytesSync(bytes));
     const list = '#EXTM3U\nhttp://192.168.1.1/reboot\n';
     final id3 = tag([frame('TIT2', [3, 65])]);
     final utf16 = [for (final c in list.codeUnits) ...[c, 0]];
-    final lists = {
+    final others = {
       'HLS': utf8.encode(list),
       'spaces first': utf8.encode('\r\n  $list'),
       'marked UTF-8': [0xef, 0xbb, 0xbf, ...utf8.encode(list)],
@@ -94,9 +94,15 @@ void main() {
       'pls': utf8.encode('[playlist]\nFile1=http://a.test/'),
       'no header': utf8.encode('http://a.test/x'),
       'nothing but tags': [for (var i = 0; i < 30; i++) ...id3],
+      'Matroska': [0x1a, 0x45, 0xdf, 0xa3, 0x93, 0x42, 0x82, 0x88, 0x6d, 0x61, 0x74, 0x72, 0x6f],
+      'Matroska behind a tag': [...id3, 0x1a, 0x45, 0xdf, 0xa3, 0x93, 0x42, 0x82, 0x88, 0x6d, 0x61, 0x74, 0x72],
+      'AVI': ascii.encode('RIFFabcdAVI LIST'),
+      'WMA': [0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, 0xa6, 0xd9, 0, 0xaa],
+      'FLV': [...ascii.encode('FLV'), 1, 5, 0, 0, 0, 9, 0, 0, 0, 0],
+      'a program': [...ascii.encode('MZ'), 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff],
     };
-    for (final MapEntry(:key, :value) in lists.entries) {
-      expect(await isList(value), isTrue, reason: key);
+    for (final MapEntry(:key, :value) in others.entries) {
+      expect(await song(value), isFalse, reason: key);
     }
     final songs = {
       'MP3': [0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0, 0, 0],
@@ -112,7 +118,7 @@ void main() {
       'empty': <int>[],
     };
     for (final MapEntry(:key, :value) in songs.entries) {
-      expect(await isList(value), isFalse, reason: key);
+      expect(await song(value), isTrue, reason: key);
     }
   });
 

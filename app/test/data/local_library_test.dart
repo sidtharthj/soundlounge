@@ -632,6 +632,25 @@ void main() {
     expect(l.setting('account.windows', false), isTrue);
   });
 
+  test('a backup sets looks, sounds and searches, and nothing else', () async {
+    final l = await open(), j = jsonDecode(l.exportBackup()) as Map<String, dynamic>;
+    await l.setSetting('updateLook', true);
+    expect((jsonDecode(l.exportBackup()) as Map)['settings'], isEmpty);
+    j['settings'] = {'skin': 1, 'level_key': 4, 'searches': '["a"]', 'updateLook': false, 'trayKnown': true, 'anything': 1};
+    final fresh = await LocalLibrary.open(dir: Directory(p.join(root.path, 'fresh')));
+    await fresh.importBackup(jsonEncode(j));
+    expect((jsonDecode(fresh.exportBackup()) as Map)['settings'], {'skin': 1, 'level_key': 4, 'searches': '["a"]'});
+    expect(fresh.setting('updateLook', true), isTrue);
+  });
+
+  test('a backup with endless lists or mixtapes is refused before it fills the memory', () async {
+    final l = await open(), j = jsonDecode(l.exportBackup()) as Map<String, dynamic>;
+    await expectLater(l.importBackup('[' * 20000000), failure(FailureKind.badLink));
+    j['mixtapes'] = List.filled(5001, {'id': 'x', 'title': 'T', 'created': 0, 'a': [], 'b': []});
+    await expectLater(l.importBackup(jsonEncode(j)), failure(FailureKind.badLink));
+    expect(l.mixtapes, isEmpty);
+  });
+
   test('a backup of an earlier version comes in, however long its queue was', () async {
     final l = await open();
     final j = jsonDecode(l.exportBackup()) as Map<String, dynamic>;

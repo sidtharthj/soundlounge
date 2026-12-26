@@ -13,7 +13,7 @@ desktop.ini
 .env
 .env.*
 key.properties
-app/keys.json
+keys.json
 *.jks
 *.keystore
 *.p12

@@ -43,6 +43,15 @@ void main() {
     expect(at(now, 'web/x').existsSync(), isTrue);
   });
 
+  test('an old browser folder that was left behind does not keep its sign-in for ever', () async {
+    put(now, 'library/a', 'a');
+    put(now, 'web/cookies', 'new');
+    put(old, 'web/cookies', 'old');
+    expect((await moveIn(now, old)).path, now.path);
+    expect(at(now, 'web/cookies').readAsStringSync(), 'new');
+    expect(old.parent.existsSync(), isFalse);
+  });
+
   test('something else beside the old folder is left alone', () async {
     put(old, 'library/a', 'a');
     put(old.parent, 'other/b', 'b');

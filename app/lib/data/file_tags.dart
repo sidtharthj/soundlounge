@@ -40,35 +40,37 @@ Future<FileTags> readFileTags(File file) async {
   );
 }
 
-/// Whether [file] is a list of addresses that only calls itself a song. Players follow such lists, so
-/// a prepared "song.mp3" could make this device call any address, the home network's included.
-Future<bool> isPlaylistInDisguise(File file) async {
+/// Whether [file] begins like one of the kinds in [audioExtensions]. Players go by the content, not by the name, so a
+/// prepared "song.mp3" could be a list that makes this device call any address, the home network's included, or reach
+/// one of the many rarely used decoders of mpv, whose build for Windows is from 2023.
+Future<bool> isSong(File file) async {
   final raf = await file.open();
   try {
     var at = 0;
     for (var tags = 0; tags < 20; tags++) {
       await raf.setPosition(at);
-      final head = await raf.read(10);
+      final head = await raf.read(12);
       // Players look behind these tags too.
-      if (head.length < 10 || head[0] != 0x49 || head[1] != 0x44 || head[2] != 0x33) return _isText(head);
+      if (head.length < 10 || head[0] != 0x49 || head[1] != 0x44 || head[2] != 0x33) return _beginsSong(head);
       at += 10 + _syncSafe(head, 6) + (head[5] & 0x10 != 0 ? 10 : 0);
     }
-    return true;
+    return false;
   } finally {
     await raf.close();
   }
 }
 
-/// Lists are text from the first letter on. A song has a sync word, a size or a version there.
-bool _isText(List<int> head) {
-  if (head.length < 8) return false;
-  // Songs that begin with letters. The four bytes after RIFF are a size, which can happen to look like more.
+bool _beginsSong(List<int> head) {
+  // Nothing there, or an MP3 with space in front.
+  if (head.every((b) => b == 0)) return true;
+  if (head.length < 4) return false;
+  // The sync word of MP3 and AAC. 0xfffe marks a text.
+  if (head[0] == 0xff && head[1] >= 0xe0 && head[1] != 0xfe) return true;
   final word = String.fromCharCodes(head);
-  if (const ['RIFF', 'APETAGEX', 'ADIF'].any(word.startsWith)) return false;
-  final mark = head[0] << 8 | head[1];
-  if (mark == 0xfffe || mark == 0xfeff) return true;
-  final from = mark == 0xefbb && head[2] == 0xbf ? 3 : 0;
-  return head.skip(from).take(5).every((b) => b >= 0x20 && b < 0x7f || b >= 0x09 && b <= 0x0d);
+  if (const ['fLaC', 'OggS', 'ADIF', 'APETAGEX'].any(word.startsWith)) return true;
+  if (head.length < 12) return false;
+  if (word.startsWith('RIFF') || word.startsWith('RF64')) return word.endsWith('WAVE');
+  return const ['ftyp', 'moov', 'mdat', 'free', 'skip', 'wide'].contains(word.substring(4, 8));
 }
 
 /// "Artist - Title", with or without a leading track number.

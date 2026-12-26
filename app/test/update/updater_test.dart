@@ -143,6 +143,19 @@ void main() {
     }
   });
 
+  test('a file that was changed after its check is not installed', () async {
+    final u = updater(release());
+    await u.look();
+    await u.fetch();
+    Directory('${dir.path}/update').listSync().whereType<File>().single.writeAsStringSync('another program!');
+    await u.install();
+    expect(installer.given, isEmpty);
+    expect(u.state.value.step, UpdateStep.failed);
+    expect(await u.fetch(), isTrue);
+    await u.install();
+    expect(installer.given, [program]);
+  });
+
   test('a download can be stopped', () async {
     final bytes = StreamController<List<int>>();
     final u = updater(release(), slowly: bytes.stream);

@@ -69,12 +69,12 @@ class LoopbackDoorway implements Doorway {
         ..headers.set('Cache-Control', 'no-store')
         ..headers.set('Referrer-Policy', 'no-referrer')
         ..write(_page(text));
-      try {
-        await r.response.close();
-      } on IOException {
-        // The browser went away; what it brought still counts.
-      }
-      if (ok) return uri;
+      // Whoever else calls must not keep the sign-in waiting. The browser gets a moment for the page, and when it went
+      // away, what it brought still counts.
+      final sent = r.response.close().then<void>((_) {}, onError: (Object _) {});
+      if (!ok) continue;
+      await sent.timeout(const Duration(seconds: 2), onTimeout: () {});
+      return uri;
     }
     throw StateError('closed');
   }

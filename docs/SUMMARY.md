@@ -104,6 +104,12 @@ Last updated: 26 Dec 2026. Version 2.6.0.
 - The web version waits, as decided in December 2026.
 
 ## Checked
+- 2.6.0: 703 automated tests pass, analyzer clean. Two independent security reviews, of the app and of everything around it: nothing
+  that lets others run programs, read files or take over an account. What they did find in the app is fixed: a prepared backup could
+  break the Search page or turn off the search for updates, an old browser folder could keep a sign-in, and smaller things. None of
+  the 130 packages has a known vulnerability (OSV), but mpv on Windows is from 2023, so only known kinds of songs get to it.
+- 2.6.0 on Windows, the real app: files, a mixtape with all its moves, the sounds, a playlist from a file whose songs are found
+  on YouTube, search, a YouTube song.
 - 2.5.1, Mac, on GitHub's computer: the app fetched 2.5.1 from inside itself and opened its window.
 - 2.5.1: 574 automated tests pass, analyzer clean.
 - 2.5.1 on Windows, the real app: files, a mixtape with all its moves, the sounds, search, a YouTube song. On GitHub's Mac the same,
@@ -142,6 +148,7 @@ Last updated: 26 Dec 2026. Version 2.6.0.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
+- 2.6.0: signing in to Google or Spotify for playlists, and the way back into the Android app from Spotify's page.
 - 2.5.1 on Android: only its signature, version and contents were looked at.
 - 2.3 on the Mac: the full screen's animation, switching during a song, and typing after coming back.
 - A real phone, unplugging headphones, calls, vibration, battery use.

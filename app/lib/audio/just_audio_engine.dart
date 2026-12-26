@@ -9,7 +9,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
 import '../core/models.dart';
-import '../data/file_tags.dart' show isPlaylistInDisguise;
+import '../data/file_tags.dart' show isSong;
 import 'engine.dart';
 
 /// just_audio on every platform, with media_kit underneath on Windows. No video output is ever
@@ -21,6 +21,8 @@ class JustAudioEngine implements AudioEngine {
       // Leave the sound untouched; pitch control would put a filter in the way.
       JustAudioMediaKit.pitch = false;
       JustAudioMediaKit.title = 'PhonL';
+      // It plays the user's files and has no business in any network.
+      JustAudioMediaKit.protocolWhitelist = const ['file'];
       JustAudioMediaKit.ensureInitialized(windows: true, linux: false);
     }
     _player = AudioPlayer(
@@ -54,8 +56,8 @@ class JustAudioEngine implements AudioEngine {
   @override
   Future<Duration?> load(EngineSource source, {Duration at = Duration.zero}) async {
     final load = ++_loads;
-    if (source case FileSource(:final path) when await isPlaylistInDisguise(File(path))) {
-      throw const AppFailure(FailureKind.unavailable, 'This file is not a song, so it was not opened.');
+    if (source case FileSource(:final path) when !await isSong(File(path))) {
+      throw const AppFailure(FailureKind.unavailable, 'This is not a song file PhonL knows, so it was not opened.');
     }
     if (load != _loads) throw PlayerInterruptedException('Replaced by a newer request');
     if (_busy) {

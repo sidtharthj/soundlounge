@@ -277,30 +277,11 @@ Iterable<List<String>> _rows(String text, String delimiter) sync* {
 
 // Spotify
 
-/// Lists within lists by the million take far more memory than their text, and no playlist looks like that.
-bool _isDeep(String text) {
-  var depth = 0, quoted = false;
-  for (var i = 0; i < text.length; i++) {
-    final c = text.codeUnitAt(i);
-    if (quoted) {
-      if (c == 0x5c) i++; // whatever follows a backslash does not end the text
-      if (c == 0x22) quoted = false;
-    } else if (c == 0x22) {
-      quoted = true;
-    } else if (c == 0x5b || c == 0x7b) {
-      if (++depth > 50) return true;
-    } else if (c == 0x5d || c == 0x7d) {
-      depth--;
-    }
-  }
-  return false;
-}
-
 /// Spotify describes these files in passing only, so whatever is not as expected is passed over.
 List<WantedList> _json(String text, String file) {
   final Object? json;
   try {
-    if (_isDeep(text)) return const [];
+    if (isDeep(text)) return const [];
     json = jsonDecode(text);
   } on FormatException {
     return const [];

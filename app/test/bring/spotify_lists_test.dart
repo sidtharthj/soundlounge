@@ -241,6 +241,19 @@ void main() {
       await expectLater(http.get(home!), throwsA(isA<http.ClientException>()), reason: 'it is shut afterwards');
     });
 
+    test('a caller who never finishes does not keep the sign-in waiting', () async {
+      final d = LoopbackDoorway(), home = await d.open();
+      final waiting = d.arrival((u) => u.queryParameters['state'] == 'right');
+      final rude = await Socket.connect('127.0.0.1', home.port);
+      rude.write('POST /callback HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1000000\r\n\r\n');
+      await rude.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect((await http.get(home.replace(queryParameters: {'state': 'right'}))).statusCode, 200);
+      expect((await waiting.timeout(const Duration(seconds: 5))).queryParameters['state'], 'right');
+      rude.destroy();
+      await d.close();
+    });
+
     test('takes another port when the usual one is taken, and ends when it is closed', () async {
       final a = LoopbackDoorway(), b = LoopbackDoorway();
       final one = await a.open(), two = await b.open();

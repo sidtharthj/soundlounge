@@ -98,8 +98,15 @@ Future<WebViewController> _newView([
 bool mayOpenOutside(Uri? url) =>
     url != null && url.isScheme('https') && url.host.isNotEmpty && url.userInfo.isEmpty;
 
+final _sinceOpened = Stopwatch();
+
+/// At most one a second, so that no page can fill the screen with windows.
 void _openOutside(Uri? url) {
-  if (mayOpenOutside(url)) launchUrl(url!, mode: LaunchMode.externalApplication).ignore();
+  if (!mayOpenOutside(url) || _sinceOpened.isRunning && _sinceOpened.elapsed < const Duration(seconds: 1)) return;
+  _sinceOpened
+    ..reset()
+    ..start();
+  launchUrl(url!, mode: LaunchMode.externalApplication).ignore();
 }
 
 /// Windows the user asked for open in their own browser. Those a page opens by itself do not.

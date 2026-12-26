@@ -39,7 +39,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
 
   /// 2 since mixtapes have no length. Versions before that would call such a backup damaged, and now say that it is newer.
   static const backupVersion = 2;
-  static const _maxBackup = 50 * 1024 * 1024, _maxBackupSongs = 100000;
+  static const _maxBackup = 50 * 1024 * 1024, _maxBackupSongs = 100000, _maxBackupTapes = 5000;
 
   final Directory _dir;
   late final JsonStore _likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore, _bringingStore, _playlistsStore;
@@ -454,7 +454,12 @@ class LocalLibrary extends ChangeNotifier implements Library {
   // Backup
 
   /// Settings about this device only: its account, window and tray, and the queue it was playing.
-  static bool _staysHere(String key) => const ['account.', 'window', 'tray', 'player', 'updateTold'].any(key.startsWith);
+  static bool _staysHere(String key) => const ['account.', 'window', 'tray', 'player', 'update'].any(key.startsWith);
+
+  /// All that a backup may set. It can come from anybody, so it must not reach, say, the search for newer versions.
+  static bool _comesAlong(String key) =>
+      key.startsWith('level_') ||
+      const ['skin', 'haptics', 'pixelArt', 'volume', 'onTop', 'searches', 'click', 'tapeSound'].contains(key);
 
   @override
   String exportBackup() => jsonEncode({
@@ -491,6 +496,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
     }
 
     try {
+      if (isDeep(json)) throw const FormatException('lists within lists');
       final j = jsonDecode(json) as Map;
       if (j['app'] != 'soundlounge') throw const FormatException('not a backup');
       if ((j['version'] as int) > backupVersion) {
@@ -499,6 +505,8 @@ class LocalLibrary extends ChangeNotifier implements Library {
       }
       liked = [for (final t in j['liked'] as List) ?track(t)];
       recent = [for (final t in j['recent'] as List) ?track(t)];
+      final most = _maxBackupTapes - (j['playlists'] as List? ?? const []).length;
+      if ((j['mixtapes'] as List).length > most) throw _tooLarge;
       tapes = [for (final m in j['mixtapes'] as List) tapeFromJson(m, track)];
       for (final m in tapes) {
         final problem = whyNotATape(m);
@@ -513,6 +521,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
       if (settings.length > 100 || !settings.values.every(_isSetting) || '$settings'.length > 100000) {
         throw const FormatException('bad setting');
       }
+      settings.removeWhere((key, _) => !_comesAlong(key));
       _switchesToLevels(settings);
     } on AppFailure {
       rethrow;

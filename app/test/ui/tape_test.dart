@@ -624,6 +624,19 @@ void main() {
       expect(r.library.settings['searches'], '["harb"]');
     });
 
+    testWidgets('damaged searches from a backup do not break the page', (t) async {
+      for (final bad in ['[1]', r'["\ud800", {}, "ok"]', '{}', 'x']) {
+        final r = Rig();
+        r.library.settings['searches'] = bad;
+        await show(t, r);
+        r.app.openSearch();
+        await settle(t);
+        expect(t.takeException(), isNull, reason: bad);
+        expect(find.text('ok'), bad.contains('ok') ? findsOneWidget : findsNothing);
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('a late answer does not replace a newer one', (t) async {
       final asked = <String>[];
       await open(t, asked, takes: const Duration(milliseconds: 700));
