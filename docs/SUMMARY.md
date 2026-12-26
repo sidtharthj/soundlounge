@@ -90,6 +90,8 @@ Last updated: 26 Dec 2026. Version 2.5.1.
 
 ## Checked
 - 2.5.1: 574 automated tests pass, analyzer clean.
+- 2.5.1 on Windows, the real app: files, a mixtape with all its moves, the sounds, search, a YouTube song. On GitHub's Mac the same,
+  but its YouTube song stayed on loading.
 - 2.5.0: 570 automated tests pass, analyzer clean.
 - 2.5 on Windows, the real app: an old playlist becomes a mixtape with its songs; files play, pause and end; side B follows by
   itself; swapped, rewound and repeated by hand; the sounds; search; a YouTube song.
@@ -124,7 +126,7 @@ Last updated: 26 Dec 2026. Version 2.5.1.
 - 2.1, Mac, on GitHub's computer: builds for Intel and Apple Silicon, starts without a frame, menu bar and Dock icons show.
 
 ## Not checked
-- The 2.5 setup over a real, used SoundLounge on Windows.
+- 2.5.1 on Android: only its signature, version and contents were looked at.
 - 2.3 on the Mac: the full screen's animation, switching during a song, and typing after coming back.
 - A real phone, unplugging headphones, calls, vibration, battery use.
 - Mac: a YouTube song playing to the end, how the music and the tape sounds are heard, dragging and resizing, menu bar icon, sign-in, own files.
@@ -133,6 +135,8 @@ Last updated: 26 Dec 2026. Version 2.5.1.
 ## Before sharing beyond personal use
 - The APK is signed with this computer's debug key. An update must be signed with the same key, so make a proper one first.
 - The Windows installer is unsigned, so SmartScreen may warn. The Mac app is not notarised.
+  Without warnings: Windows through the Microsoft Store as MSIX (Microsoft signs it), Mac with a paid Apple developer membership.
+  Free signing for open source (SignPath) needs an open source licence here, and Windows still warns until the name is known.
 
 ## Building
 - See the README. Every version becomes a GitHub release with the Windows setup, the APK and the Mac disk image.
