@@ -1,4 +1,4 @@
-; SoundLounge for Windows. Per-user install, no admin prompt.
+; PhonL for Windows. Per-user install, no admin prompt.
 ; Build: ISCC /DBundle=<Release bundle folder> packaging\windows.iss
 #ifndef Bundle
   #define Bundle "..\app\build\windows\x64\runner\Release"
@@ -6,12 +6,13 @@
 #define AppVersion "2.5.0"
 
 [Setup]
-; New id on purpose: this is a separate app from the old Sound Lounge 1.x.
+; The id of SoundLounge 2.x, as the app was called up to 2.4, so that this takes its place.
 AppId={{5B0E7C1A-3C5F-4E0B-9B7E-6D2A1F84C9E3}
-AppName=SoundLounge
+AppName=PhonL
 AppVersion={#AppVersion}
-AppPublisher=SoundLounge
-DefaultDirName={localappdata}\Programs\SoundLounge Pocket
+AppPublisher=PhonL
+DefaultDirName={localappdata}\Programs\PhonL
+UsePreviousAppDir=no
 ; A folder others can write to would let them slip in a library, and an own choice could be any folder.
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -19,15 +20,15 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=out
-OutputBaseFilename=SoundLounge-{#AppVersion}-windows-setup
+OutputBaseFilename=PhonL-{#AppVersion}-windows-setup
 SetupIconFile=..\app\windows\runner\resources\app_icon.ico
-UninstallDisplayIcon={app}\soundlounge.exe
-UninstallDisplayName=SoundLounge
+UninstallDisplayIcon={app}\phonl.exe
+UninstallDisplayName=PhonL
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
-AppMutex=SoundLoungePocket.SingleInstance
+AppMutex=PhonL.SingleInstance,SoundLoungePocket.SingleInstance
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"
@@ -41,19 +42,20 @@ Type: files; Name: "{app}\*.dll"; Check: InOwnFolder
 Source: "{#Bundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\SoundLounge"; Filename: "{app}\soundlounge.exe"
-Name: "{autodesktop}\SoundLounge"; Filename: "{app}\soundlounge.exe"; Tasks: desktopicon
+Name: "{autoprograms}\PhonL"; Filename: "{app}\phonl.exe"
+Name: "{autodesktop}\PhonL"; Filename: "{app}\phonl.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\soundlounge.exe"; Description: "Open SoundLounge"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\phonl.exe"; Description: "Open PhonL"; Flags: nowait postinstall skipifsilent
 ; The app started this to update itself, see app/lib/update/installers.dart.
-Filename: "{app}\soundlounge.exe"; Flags: nowait; Check: IsUpdate
+Filename: "{app}\phonl.exe"; Flags: nowait; Check: IsUpdate
 
-; The library in %APPDATA%\SoundLounge (likes, playlists, tapes, own files) is kept on uninstall.
+; The library in %APPDATA%\PhonL (likes, mixtapes, own files) is kept on uninstall.
 
 [Code]
 const
-  Running = 'SoundLoungePocket.SingleInstance';
+  Running = 'PhonL.SingleInstance';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5B0E7C1A-3C5F-4E0B-9B7E-6D2A1F84C9E3}_is1';
 
 function IsUpdate: Boolean;
 begin
@@ -74,9 +76,38 @@ begin
   Result := True;
 end;
 
-// Versions up to 2.2 let the user choose a folder, which may hold other programs' files too.
+// The app cannot be put anywhere else, but nothing may ever be deleted from another folder.
 function InOwnFolder: Boolean;
 begin
-  Result := CompareText(ExpandConstant('{app}'), ExpandConstant('{localappdata}\Programs\SoundLounge Pocket')) = 0;
+  Result := CompareText(ExpandConstant('{app}'), ExpandConstant('{localappdata}\Programs\PhonL')) = 0;
+end;
+
+// SoundLounge had a folder, a name and shortcuts of its own, so its own uninstaller takes them away. That keeps the
+// library. When it fails, the old app is merely still there.
+procedure RemoveSoundLounge;
+var
+  Folder, Uninstaller: String;
+  Code, Waited: Integer;
+begin
+  if not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Folder) then
+    Exit;
+  Folder := RemoveBackslashUnlessRoot(Folder);
+  Uninstaller := Folder + '\unins000.exe';
+  if not FileExists(Folder + '\soundlounge.exe') or not FileExists(Uninstaller) then
+    Exit;
+  if not Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Exit;
+  Waited := 0;
+  while FileExists(Uninstaller) and (Waited < 20000) do
+  begin
+    Sleep(200);
+    Waited := Waited + 200;
+  end;
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssInstall then
+    RemoveSoundLounge;
 end;
 

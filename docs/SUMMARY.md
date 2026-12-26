@@ -1,12 +1,23 @@
-# SoundLounge Pocket: summary
+# PhonL: summary
 Last updated: 26 Dec 2026. Version 2.5.0.
 
 ## Where things are
-- The app is in `app/`. It replaced SoundLounge 1.x, which stays in the git history up to `3ab709c`.
+- The app is in `app/`. The app was called SoundLounge up to version 2.4. Version 1.x was another program, which stays in the git history up to `3ab709c`.
 - Installers land in `packaging/out/` (not in git). The Mac app is built by GitHub: `.github/workflows/mac.yml`.
 - Product idea and rules: `docs/PRODUCT.md`. Design: `docs/DESIGN.md`.
 
 ## New in 2.5
+- **The app is called PhonL**, with a new logo (`app/assets/icon/make_icon.py`): a slender player with P and L on its screen.
+  Some names stay on purpose, because the systems find the library or the app by them: `com.soundlounge.soundlounge` (Android and Mac),
+  the setup's `AppId`, `SLP` in front of mixtape codes, and `soundlounge` inside backups.
+- On Windows the library moves from `%APPDATA%\SoundLounge` to `%APPDATA%\PhonL` at the first start (`lib/data/app_folder.dart`), and the
+  setup runs the old app's uninstaller, which leaves the library alone.
+- **Mixtapes are the only playlists.** A `Mixtape` is a playlist with two sides and no limit on songs or minutes. When a side is over
+  the deck turns the tape and the other side plays (`Player.onward`); shuffle and repeat cover both sides.
+- **Playlists from before** become mixtapes at the first start, half of the songs on each side. `playlists.json` is kept beside the
+  library under another name. Old backups and mixtape codes are still read. New codes are version 2, which 2.4 politely refuses,
+  and so are new backups.
+- A list rescued from its spare copy used to be written back empty, and was gone at the start after. Fixed, with tests.
 - **Updates in the app** (`lib/update/`). It asks GitHub for the newest release after the start and once a day, says so once, and
   **Settings > Updates** fetches, checks and installs it. Windows: the setup waits for the app to close, replaces it and opens it again.
   Android: the system asks. Mac: the sandboxed app may not replace itself, so it opens the disk image and the user drags the app over.
@@ -20,7 +31,7 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 ## New in 2.4
 - **The cassette deck** (`lib/screens/deck.dart`, drawn by `deck_view.dart`). Playing a tape puts it in the deck: it slides in, the door
   shuts, the reels wind while it plays. Side swap and rewind are on Now playing, on the stereo beside the deck, and next to a video.
-  With repeat on, the player waits while the tape rewinds (`Player.beforeRepeat`). A tape is never shuffled.
+  With repeat on, the player waits while the tape rewinds.
 - The deck's sounds are made by `app/assets/make_tape.py`; nothing is recorded. **Settings > Tape sounds** turns them off.
 - YouTube's picture makes way for the deck while the tape is handled and once a side has ended. Nothing plays then.
 - **Search while typing:** five songs, 0.45 s after the last letter. After YouTube refuses one, it waits until the user presses Enter.
@@ -59,7 +70,7 @@ Last updated: 26 Dec 2026. Version 2.5.0.
 ## Good to know about YouTube
 - Songs play in YouTube's own small player. It has to stay visible, so they pause when the app is hidden or minimised.
 - YouTube's adverts stay, unless the account signed in is free of them. Songs cannot be downloaded.
-- Signing in happens on Google's page, on Windows in a browser window beside the app. SoundLounge never sees the password.
+- Signing in happens on Google's page, on Windows in a browser window beside the app. PhonL never sees the password.
 - The user's own files also play in the background, on Windows and Mac from the tray or menu bar.
 
 ## Decisions

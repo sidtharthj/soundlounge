@@ -60,21 +60,9 @@ class Track {
   int get hashCode => id.hashCode;
 }
 
-/// An ordinary playlist: any number of songs, no limits.
-class Playlist {
-  const Playlist({required this.id, required this.title, required this.createdAt, this.tracks = const []});
-  final String id;
-  final String title;
-  final DateTime createdAt;
-  final List<Track> tracks;
-  Duration get length => tracks.fold(Duration.zero, (t, x) => t + x.duration);
-  Playlist copyWith({String? title, List<Track>? tracks}) =>
-      Playlist(id: id, createdAt: createdAt, title: title ?? this.title, tracks: tracks ?? this.tracks);
-}
-
 enum TapeSide { a, b }
 
-/// A mixtape: fixed length, two sides, each side holds half the tape.
+/// A mixtape: a playlist with two sides. Any number of songs, each at most once on a side.
 class Mixtape {
   const Mixtape({
     required this.id,
@@ -82,7 +70,6 @@ class Mixtape {
     required this.createdAt,
     this.note = '',
     this.labelColor = 0,
-    this.minutes = 60,
     this.sideA = const [],
     this.sideB = const [],
   });
@@ -93,18 +80,38 @@ class Mixtape {
 
   /// Index into the label palette defined by the theme.
   final int labelColor;
-
-  /// 60 or 90.
-  final int minutes;
   final List<Track> sideA;
   final List<Track> sideB;
   final DateTime createdAt;
 
-  Duration get sideLength => Duration(minutes: minutes ~/ 2);
+  /// Both sides, in the order they play.
+  List<Track> get songs => [...sideA, ...sideB];
+  bool get isEmpty => sideA.isEmpty && sideB.isEmpty;
   List<Track> side(TapeSide s) => s == TapeSide.a ? sideA : sideB;
-  Duration used(TapeSide s) => side(s).fold(Duration.zero, (t, x) => t + x.duration);
-  Duration left(TapeSide s) => sideLength - used(s);
-  bool fits(Track t, TapeSide s) => t.duration > Duration.zero && t.duration <= left(s);
+
+  /// How long a side plays. The user's own files count as nothing until their length is known.
+  Duration length(TapeSide s) => _sum(side(s));
+  Duration get total => _sum(sideA) + _sum(sideB);
+
+  static Duration _sum(List<Track> l) => l.fold(Duration.zero, (t, x) => t + x.duration);
+
+  /// [songs] over two sides that play about equally long, in the same order. A song that is in there twice is
+  /// kept once, at its first place.
+  static ({List<Track> a, List<Track> b}) halves(Iterable<Track> songs) {
+    final all = {...songs}.toList();
+    if (all.length < 2) return (a: List.unmodifiable(all), b: const []);
+    final known = [for (final t in all) if (t.duration > Duration.zero) t.duration.inMilliseconds];
+    final usual = known.isEmpty ? 1 : known.reduce((x, y) => x + y) ~/ known.length;
+    int ms(Track t) => t.duration > Duration.zero ? t.duration.inMilliseconds : usual;
+    final whole = all.fold(0, (n, t) => n + ms(t));
+    var before = ms(all.first), at = 1, least = (whole - 2 * before).abs();
+    for (var i = 2; i < all.length; i++) {
+      before += ms(all[i - 1]);
+      final off = (whole - 2 * before).abs();
+      if (off < least) (at, least) = (i, off);
+    }
+    return (a: List.unmodifiable(all.sublist(0, at)), b: List.unmodifiable(all.sublist(at)));
+  }
 
   Mixtape copyWith({
     String? title,
@@ -116,13 +123,14 @@ class Mixtape {
       Mixtape(
         id: id,
         createdAt: createdAt,
-        minutes: minutes,
         title: title ?? this.title,
         note: note ?? this.note,
         labelColor: labelColor ?? this.labelColor,
         sideA: sideA ?? this.sideA,
         sideB: sideB ?? this.sideB,
       );
+
+  Mixtape withSide(TapeSide s, List<Track> songs) => s == TapeSide.a ? copyWith(sideA: songs) : copyWith(sideB: songs);
 }
 
 enum FailureKind {

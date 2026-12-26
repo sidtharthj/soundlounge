@@ -22,6 +22,7 @@ android {
     }
 
     defaultConfig {
+        // From the app's earlier name. With another id a phone would take it for another app, without its songs.
         applicationId = "com.soundlounge.soundlounge"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.

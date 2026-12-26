@@ -1,17 +1,18 @@
-# SoundLounge Pocket
+# PhonL
 
 A pocket music player for Android, Windows and macOS. Personal, free, no ads of its own. A YouTube account is optional.
 
 ## Idea
 Other clients are streaming apps with every feature. This is a *device*: one screen, one wheel, and
-mixtapes that run out of tape. Everything can be done with the wheel; touch, mouse and keyboard also work.
+playlists that are mixtapes. Everything can be done with the wheel; touch, mouse and keyboard also work.
 
 ## What makes it different
 1. **The wheel is the interface.** Spin to scroll, seek or change volume; every detent ticks and buzzes.
-2. **Playlists and mixtapes.** Playlists are ordinary and unlimited. A tape is 60 or 90 minutes, split into Side A and Side B. A song that does not fit does not go on.
-   A tape has a name, a handwritten-style note and a color. Playing one puts it in the deck, where it is turned over and rewound. Tapes are shared as a text code; no server.
+2. **Mixtapes are the playlists.** There is no other kind. A mixtape is a playlist with two sides, as many as you like, as long as you like.
+   Everything a playlist can do, it can: play through, shuffle, repeat, reorder, add from anywhere. The words on screen make that plain.
+   It has a name, a handwritten-style note and a color. Playing one puts it in the deck, which turns it over after side A. Mixtapes are shared as a text code; no server.
 3. **Dot-screen artwork.** Covers are reduced to the screen's own palette. Pressing the cover shows the real one.
-4. **Local first.** Likes, playlists, tapes, history and own files live on the device, with export/import to a file.
+4. **Local first.** Likes, mixtapes, history and own files live on the device, with export/import to a file.
 
 ## Hard rules
 - AUDIO ONLY for everything the app plays itself: the source layer refuses any stream whose type is not `audio/*`.

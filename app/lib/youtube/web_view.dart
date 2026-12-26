@@ -7,13 +7,13 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_all/webview_all.dart';
 import 'package:webview_all_android/webview_all_android.dart';
 import 'package:webview_all_windows/webview_all_windows.dart';
 
 import '../core/models.dart';
+import '../data/app_folder.dart';
 import 'player_page.dart';
 import 'youtube_stage.dart';
 
@@ -26,7 +26,7 @@ abstract interface class PlayerWeb {
 
 typedef OpenPlayerWeb = Future<PlayerWeb> Function(void Function(Map<String, Object?> event) onEvent);
 
-Future<Directory> _profile() async => Directory(p.join((await getApplicationSupportDirectory()).path, 'web'));
+Future<Directory> _profile() async => Directory(p.join((await appFolder()).path, 'web'));
 
 /// Lies beside the browser's folder once the user has signed out.
 File _forgetNote(Directory profile) => File('${profile.path}.forget');
@@ -335,6 +335,6 @@ Future<void> forgetWebsites() async {
 void checkForgotten(WebViewDataClearingResult result) {
   if (result.clearedDataTypes.contains(WebViewDataType.cookies)) return;
   throw AppFailure(FailureKind.storage,
-      'Your account could not be removed from this app. Close SoundLounge, open it again and sign out once more.',
+      'Your account could not be removed from this app. Close PhonL, open it again and sign out once more.',
       result.failures);
 }

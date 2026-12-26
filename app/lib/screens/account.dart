@@ -130,7 +130,7 @@ class _SignInWindowScreenState extends State<SignInWindowScreen> {
   Widget build(BuildContext context) => WheelList(
         header: MessagePanel(
           title: _checking ? 'Checking...' : 'Use the new window',
-          text: 'Sign in there, then come back here. It is Google\'s page: SoundLounge does not see your password.',
+          text: 'Sign in there, then come back here. It is Google\'s page: PhonL does not see your password.',
         ),
         rows: [
           WheelRow('I have signed in', onSelect: () => _check(asked: true)),
@@ -194,7 +194,7 @@ class _SignInScreenState extends State<SignInScreen> {
         width: double.infinity,
         color: skin.ink,
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 7),
-        child: Text('This page is from ${_shortHost(_host)}. SoundLounge does not see your password.',
+        child: Text('This page is from ${_shortHost(_host)}. PhonL does not see your password.',
             style: readingText(skin.bg, size: 14), maxLines: 2),
       ),
     ]);

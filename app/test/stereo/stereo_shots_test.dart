@@ -5,11 +5,11 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
-import 'package:soundlounge/device/skin.dart';
-import 'package:soundlounge/screens/home.dart';
-import 'package:soundlounge/screens/tracks.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/desktop/desktop_window.dart';
+import 'package:phonl/device/skin.dart';
+import 'package:phonl/screens/home.dart';
+import 'package:phonl/screens/tracks.dart';
 
 import '../ui/fakes.dart';
 import '../ui/shots_test.dart' show screens, youTubeSongs, playing, sideTitle;

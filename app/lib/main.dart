@@ -6,12 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'audio/device_player.dart';
 import 'audio/just_audio_engine.dart';
 import 'audio/media_session.dart';
 import 'audio/routing_engine.dart';
+import 'data/app_folder.dart';
 import 'data/local_library.dart';
 import 'desktop/desktop_window.dart';
 import 'device/dithered_art.dart';
@@ -58,7 +58,7 @@ Updater? _updater() {
 }
 
 Future<App> _composeWith(JustAudioEngine engine) async {
-  final support = await getApplicationSupportDirectory();
+  final support = await appFolder();
   final lib = await LocalLibrary.open(dir: Directory(p.join(support.path, 'library')));
   final youtube = YouTubePlayer();
   final player = DevicePlayer(

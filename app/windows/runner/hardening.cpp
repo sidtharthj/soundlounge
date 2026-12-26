@@ -82,7 +82,7 @@ bool IsOnlyCopy() {
   // Longer than closing takes at the most, see _onExit in lib/main.dart.
   const ULONGLONG enough = GetTickCount64() + 7000;
   while (GetTickCount64() < enough) {
-    HANDLE mutex = CreateMutexW(nullptr, FALSE, L"SoundLoungePocket.SingleInstance");
+    HANDLE mutex = CreateMutexW(nullptr, FALSE, L"PhonL.SingleInstance");
     // Kept until the process ends.
     if (mutex && GetLastError() != ERROR_ALREADY_EXISTS) return true;
     // Any program can make a mutex of this name. On its own it proves nothing.

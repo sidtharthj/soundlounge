@@ -1,6 +1,6 @@
 // Plays well-known songs in the real app, silently, to see what YouTube's own player allows:
 //   flutter build windows --debug -t tool/youtube_check.dart
-//   soundlounge.exe <empty folder> [seconds per song] [now|home|signin]
+//   phonl.exe <empty folder> [seconds per song] [now|home|signin]
 // Uses a library of its own in that folder, never the user's. Writes log.txt there.
 import 'dart:async';
 import 'dart:io';
@@ -8,11 +8,11 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
-import 'package:soundlounge/main.dart' as real;
-import 'package:soundlounge/screens/app.dart';
-import 'package:soundlounge/screens/account.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/desktop/desktop_window.dart';
+import 'package:phonl/main.dart' as real;
+import 'package:phonl/screens/app.dart';
+import 'package:phonl/screens/account.dart';
 
 const hits = [
   'Rick Astley Never Gonna Give You Up', 'Queen Bohemian Rhapsody', 'The Weeknd Blinding Lights',

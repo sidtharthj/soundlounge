@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/source/youtube_source.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/source/youtube_source.dart';
 
 import 'fakes.dart';
 

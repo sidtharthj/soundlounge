@@ -71,9 +71,9 @@ class StereoLayout {
   final Offset volume, tuning;
   final double stationScale, mainScale, nextScale;
 
-  factory StereoLayout(Size size, TextScaler text, {int presets = 9}) => size.height > size.width * 1.15
-      ? StereoLayout._tall(size, text, presets)
-      : StereoLayout._wide(size, text, presets);
+  factory StereoLayout(Size size, TextScaler text) => size.height > size.width * 1.15
+      ? StereoLayout._tall(size, text)
+      : StereoLayout._wide(size, text);
 
   /// Height and width of the frame around the picture. As wide as [w] allows, but the height comes first:
   /// YouTube asks for 200, and a film shape has no black bars.
@@ -86,7 +86,7 @@ class StereoLayout {
     return Size(math.max(stageMin + edge, width.floorToDouble()).ceilToDouble(), math.max(stageMin, inner).ceilToDouble() + edge);
   }
 
-  factory StereoLayout._wide(Size s, TextScaler text, int presets) {
+  factory StereoLayout._wide(Size s, TextScaler text) {
     final w = s.width, h = s.height, grow = text.scale(20) / 20;
     final u = math.min(w / 1536, h / 864).clamp(0.72, 20.0);
     final m = 18 * u, gap = 14 * u, rim = math.max(8.0, 10 * u);
@@ -137,7 +137,7 @@ class StereoLayout {
     );
   }
 
-  factory StereoLayout._tall(Size s, TextScaler text, int presets) {
+  factory StereoLayout._tall(Size s, TextScaler text) {
     final w = s.width, h = s.height, grow = text.scale(20) / 20;
     final u = math.min(w / 1000, h / 1600).clamp(0.72, 20.0);
     final m = 18 * u, gap = 14 * u, rim = math.max(8.0, 10 * u);

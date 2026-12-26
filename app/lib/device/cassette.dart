@@ -15,7 +15,6 @@ class Cassette extends StatefulWidget {
     required this.label,
     required this.wound,
     this.side = 'A',
-    this.minutes = 60,
     this.turning = false,
     this.rewinding = false,
     this.width = 276,
@@ -28,7 +27,6 @@ class Cassette extends StatefulWidget {
   /// 0..1: how much tape sits on the right-hand reel.
   final double wound;
   final String side;
-  final int minutes;
   final bool turning;
 
   /// While [turning]: fast, and the other way.
@@ -86,7 +84,7 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
     final dot = widget.dot ?? Cassette._dot(widget.width);
     final pen = penOn(widget.label);
     return Semantics(
-      label: 'Tape ${widget.title}, side ${widget.side}, ${widget.minutes} minutes',
+      label: 'Tape ${widget.title}, side ${widget.side}',
       excludeSemantics: true,
       child: SizedBox(
         width: dot * Cassette._w,
@@ -113,8 +111,6 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
                   child: Text(widget.title,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: pixelText(pen, dot * 6.5, height: 1.1)),
                 ),
-                SizedBox(width: dot * 3),
-                Text('${widget.minutes}', style: pixelText(pen, dot * 6.5, height: 1.1)),
               ]),
             ),
           ]),

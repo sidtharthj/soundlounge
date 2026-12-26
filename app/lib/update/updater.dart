@@ -68,7 +68,7 @@ class Updater {
       : _client = client ?? http.Client.new,
         _latest = latest ?? Uri.https('api.github.com', '/repos/$project/releases/latest');
 
-  static const project = 'sidtharthj/soundlounge';
+  static const project = 'sidtharthj/PhonL';
 
   final Version current;
   final Installer installer;
@@ -99,7 +99,7 @@ class Updater {
     try {
       final r = await client.get(_latest, headers: const {
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'SoundLounge',
+        'User-Agent': 'PhonL',
       }).timeout(const Duration(seconds: 15));
       if (r.statusCode != 200) throw statusFailure(_service, r.statusCode);
       final next = _read(jsonDecode(utf8.decode(r.bodyBytes)));
@@ -142,7 +142,7 @@ class Updater {
       await _clear();
       final dir = await (await folder()).create(recursive: true);
       part = File(p.join(dir.path, 'update.part'));
-      final r = await client.send(http.Request('GET', next.file)..headers['User-Agent'] = 'SoundLounge').timeout(const Duration(seconds: 30));
+      final r = await client.send(http.Request('GET', next.file)..headers['User-Agent'] = 'PhonL').timeout(const Duration(seconds: 30));
       if (r.statusCode != 200) throw statusFailure(_service, r.statusCode);
       final sums = <Digest>[], sum = sha256.startChunkedConversion(ChunkedConversionSink<Digest>.withCallback(sums.addAll));
       out = part.openWrite();
@@ -162,7 +162,7 @@ class Updater {
       out = null;
       sum.close();
       if (got != next.size || sums.single.toString() != next.sha256) throw const _Damaged();
-      _file = await part.rename(p.join(dir.path, 'SoundLounge-${next.version}${installer.ending}'));
+      _file = await part.rename(p.join(dir.path, 'PhonL-${next.version}${installer.ending}'));
       state.value = UpdateState(UpdateStep.ready, next: next);
       return true;
     } catch (e) {

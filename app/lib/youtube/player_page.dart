@@ -18,7 +18,7 @@ final youTubePlayerPage = '''
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${_hash(_script)}' https://www.youtube.com; frame-src https://www.youtube.com; style-src '${_hash(_style)}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>SoundLounge</title>
+<title>PhonL</title>
 <style>$_style</style>
 </head>
 <body>

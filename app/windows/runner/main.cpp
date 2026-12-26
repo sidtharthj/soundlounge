@@ -43,7 +43,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   // The most it starts with. Usually less, see DeviceFrame::StartBounds.
   Win32Window::Size size(512, 800);
-  if (!window.Create(L"SoundLounge", size)) {
+  if (!window.Create(L"PhonL", size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

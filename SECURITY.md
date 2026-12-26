@@ -7,7 +7,7 @@ the maintainer can read. Do not put the details in a public issue. Only the late
 
 ## What the app protects
 
-- **Your Google account.** You sign in on Google's own page. SoundLounge never sees the password, and it does
+- **Your Google account.** You sign in on Google's own page. PhonL never sees the password, and it does
   not read or send the cookies. They stay in the app's own browser data on this device, and Android leaves them
   out of backups and moves to a new phone. Signing out deletes them, and says so when it could not.
 - **Your files.** The app only reads the songs you add. Backups and mixtape codes do not contain where they are.
@@ -37,13 +37,13 @@ the maintainer can read. Do not put the details in a public issue. Only the late
 Without a key of its own, a release is signed with the debug key of the computer that built it. To make a key,
 run this and keep the file and its password somewhere safe, outside the repository:
 
-    keytool -genkeypair -v -keystore soundlounge.jks -alias soundlounge -keyalg RSA -keysize 4096 -validity 10000
+    keytool -genkeypair -v -keystore phonl.jks -alias phonl -keyalg RSA -keysize 4096 -validity 10000
 
 Then create `app/android/key.properties`, which Git ignores. Use forward slashes in the path:
 
-    storeFile=C:/safe/place/soundlounge.jks
+    storeFile=C:/safe/place/phonl.jks
     storePassword=...
-    keyAlias=soundlounge
+    keyAlias=phonl
     keyPassword=...
 
 Android only updates an app that was signed with the same key. Whoever has an older version must save a backup,

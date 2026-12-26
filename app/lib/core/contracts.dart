@@ -30,26 +30,17 @@ abstract interface class Library implements Listenable {
   List<Track> get recent; // newest first, unique, at most 200
   Future<void> addRecent(Track t);
 
-  List<Playlist> get playlists; // newest first
-  Playlist? playlist(String id);
-  Future<Playlist> createPlaylist(String title, {List<Track> tracks = const []});
-
-  /// Replaces title and songs of the playlist with the same id.
-  Future<void> savePlaylist(Playlist p);
-  Future<void> deletePlaylist(String id);
-
-  /// Adds to the end. Returns false and changes nothing when the song is already there.
-  Future<bool> addToPlaylist(String id, Track t);
-
   List<Mixtape> get mixtapes; // newest first
   Mixtape? mixtape(String id);
-  Future<Mixtape> createMixtape({required String title, int minutes = 60, int labelColor = 0, String note = ''});
 
-  /// Rejects a tape whose side is longer than the tape with [FailureKind.storage].
+  /// With [songs], they go over both sides, see [Mixtape.halves].
+  Future<Mixtape> createMixtape({required String title, int labelColor = 0, String note = '', List<Track> songs = const []});
+
+  /// Adds the tape or replaces the one with the same id. The same song twice on a side is refused with [FailureKind.storage].
   Future<void> saveMixtape(Mixtape m);
   Future<void> deleteMixtape(String id);
 
-  /// Returns false and changes nothing when the track does not fit on that side.
+  /// Adds to the end of that side. Returns false and changes nothing when the song is already there.
   Future<bool> addToMixtape(String id, TapeSide side, Track t);
 
   /// Compact text code holding the whole tape, and its reverse (saves as a new tape).
@@ -69,7 +60,7 @@ abstract interface class Library implements Listenable {
   T setting<T extends Object>(String key, T fallback);
   Future<void> setSetting(String key, Object value);
 
-  /// Likes, recent, playlists, tapes and settings as JSON. Audio files are not included.
+  /// Likes, recent, mixtapes and settings as JSON. Audio files are not included.
   String exportBackup();
 
   /// Merges; never deletes existing items. Validates everything before writing anything. Returns how
@@ -110,6 +101,9 @@ class PlayerSnapshot {
   Track? get current => index >= 0 && index < queue.length ? queue[index] : null;
 }
 
+/// What plays after the queue: these songs instead of it, once [wait] is over. Repeat and shuffle stay as they are.
+typedef Onward = ({List<Track> tracks, String? label, Future<void>? wait});
+
 /// Playback: YouTube songs in YouTube's own player, the user's files directly.
 /// A failed track sets status failed with a message; it must never skip in an endless loop.
 abstract interface class Player {
@@ -132,8 +126,9 @@ abstract interface class Player {
   Future<void> setLoop(LoopMode m);
   Future<void> setShuffle(bool on);
 
-  /// Asked when the queue has ended and is about to start again. The first song waits for the answer, if there is one.
-  set beforeRepeat(Future<void>? Function()? ask);
+  /// Asked when the last song of the queue is over, and when [next] is used on it. [around] is set when the queue
+  /// would start again from the first song. Null leaves it to the player: around again, or an end.
+  set onward(Onward? Function({required bool around})? ask);
 
   /// Stops playback after the given time; null cancels.
   void setSleepTimer(Duration? d);

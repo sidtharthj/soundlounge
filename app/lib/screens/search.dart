@@ -12,12 +12,13 @@ import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import '../source/source_http.dart';
 import 'app.dart';
+import 'mixtapes.dart';
 import 'tracks.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key, this.target});
 
-  /// When set, selecting a result puts it on this tape side.
+  /// When set, selecting a result puts it on this mixtape.
   final TapeTarget? target;
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -178,7 +179,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([app.library, app.player.state]),
       builder: (_, _) {
-        final found = _found, to = widget.target;
+        final found = _found, to = widget.target, on = alreadyOn(app, to);
         final waiting = _asked != null && found == null && _error == null;
         Widget? message;
         List<WheelRow> rows;
@@ -227,7 +228,8 @@ class _SearchScreenState extends State<SearchScreen> {
                           if (_preview case final q?) _remember(app, q);
                           app.play(found, i, label: 'Search: $_asked');
                         }
-                      : () => app.addToTape(to, found[i])),
+                      : () => putOnTape(app, to, found[i]),
+                  glyph: on.contains(found[i]) ? Glyph.check : null),
             if (_preview != null) WheelRow('All results', glyph: Glyph.search, chevron: true, onSelect: _search),
           ];
         }

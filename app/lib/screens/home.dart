@@ -7,7 +7,6 @@ import 'account.dart';
 import 'app.dart';
 import 'files.dart';
 import 'mixtapes.dart';
-import 'playlists.dart';
 import 'settings.dart';
 import 'tracks.dart';
 
@@ -44,8 +43,7 @@ List<HomeEntry> homeEntries(App app) {
     const HomeEntry('Search', SizedBox()),
     if (app.youtube != null)
       HomeEntry('YouTube account', const AccountScreen(), short: 'Account', detail: signedIn(app) ? 'Signed in' : 'Guest'),
-    HomeEntry('Playlists', const PlaylistsScreen(), detail: n(lib.playlists.length)),
-    HomeEntry('Mixtapes', const MixtapesScreen(), detail: n(lib.mixtapes.length)),
+    HomeEntry('Mixtapes', const MixtapesScreen(), detail: n(lib.mixtapes.length) ?? 'Your playlists'),
     HomeEntry('Liked songs', const LikedScreen(), short: 'Liked', detail: n(lib.liked.length)),
     HomeEntry('Recent', const RecentScreen(), detail: n(lib.recent.length)),
     HomeEntry('My files', const FilesScreen(), short: 'Files', detail: n(lib.files.length)),

@@ -10,7 +10,6 @@ import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import 'app.dart';
 import 'mixtapes.dart';
-import 'playlists.dart';
 
 /// One song as a row. [onSelect] is the centre button; holding it opens the song's options.
 WheelRow trackRow(App app, Track t, {required VoidCallback onSelect, List<WheelRow> extra = const [], String? detail, Glyph? glyph}) {
@@ -33,7 +32,7 @@ class SongOptions extends StatelessWidget {
   const SongOptions({super.key, required this.track, this.extra = const []});
   final Track track;
 
-  /// Options that only make sense where the song was opened from, such as removing it from a tape.
+  /// Options that only make sense where the song was opened from, such as taking it off a mixtape.
   final List<WheelRow> extra;
 
   @override
@@ -79,9 +78,7 @@ List<WheelRow> songActions(App app, Track t) {
   return [
     WheelRow(app.library.isLiked(t.id) ? 'Unlike' : 'Like',
         glyph: app.library.isLiked(t.id) ? Glyph.heart : null, onSelect: () => app.like(t)),
-    WheelRow('Add to a playlist',
-        chevron: true, onSelect: () => app.nav.push<void>('Add to a playlist', (_) => PickPlaylist(track: t))),
-    WheelRow('Add to a tape', chevron: true, onSelect: () => app.nav.push<void>('Add to a tape', (_) => PickTape(track: t))),
+    WheelRow('Add to a mixtape', chevron: true, onSelect: () => app.nav.push<void>('Add to a mixtape', (_) => PickTape(track: t))),
     if (t.isYouTube)
       WheelRow('Similar songs',
           chevron: true,
@@ -170,7 +167,7 @@ class LibraryTracks extends StatelessWidget {
       listenable: Listenable.merge([app.library, app.player.state]),
       builder: (_, _) {
         final list = tracks(app.library);
-        final to = target;
+        final to = target, on = alreadyOn(app, to);
         return WheelList(
           header: list.isEmpty ? MessagePanel(glyph: emptyGlyph, title: emptyTitle, text: emptyText) : null,
           rows: [
@@ -180,7 +177,8 @@ class LibraryTracks extends StatelessWidget {
               trackRow(
                 app,
                 list[i],
-                onSelect: to == null ? () => app.play(list, i, label: label) : () => app.addToTape(to, list[i]),
+                onSelect: to == null ? () => app.play(list, i, label: label) : () => putOnTape(app, to, list[i]),
+                glyph: on.contains(list[i]) ? Glyph.check : null,
                 extra: extra?.call(list[i]) ?? const [],
               ),
           ],
@@ -274,18 +272,25 @@ class _LoadedTracksState extends State<LoadedTracks> {
         rows: [WheelRow('Search', chevron: true, onSelect: app.openSearch)],
       );
     }
+    final to = widget.target, many = to == null && got.tracks.length > 1;
     return ListenableBuilder(
-      listenable: app.player.state,
-      builder: (_, _) => WheelList(
-        key: const ValueKey('list'),
-        rows: [
-          for (var i = 0; i < got.tracks.length; i++)
-            trackRow(app, got.tracks[i],
-                onSelect: widget.target == null
-                    ? () => app.play(got.tracks, i, label: got.title)
-                    : () => app.addToTape(widget.target!, got.tracks[i])),
-        ],
-      ),
+      listenable: Listenable.merge([app.library, app.player.state]),
+      builder: (_, _) {
+        final on = alreadyOn(app, to);
+        return WheelList(
+          key: const ValueKey('list'),
+          initial: many ? 1 : 0,
+          rows: [
+            if (many)
+              WheelRow('Save as a mixtape',
+                  glyph: Glyph.plus, chevron: true, onSelect: () => saveAsMixtape(app, got.tracks, got.title)),
+            for (final (i, t) in got.tracks.indexed)
+              trackRow(app, t,
+                  onSelect: to == null ? () => app.play(got.tracks, i, label: got.title) : () => putOnTape(app, to, t),
+                  glyph: on.contains(t) ? Glyph.check : null),
+          ],
+        );
+      },
     );
   }
 }

@@ -56,6 +56,9 @@ class DevicePlayer implements Player {
   static const _tickUnseen = Duration(seconds: 1);
   static const _stallLimit = Duration(seconds: 15);
   static const _openLimit = Duration(seconds: 30);
+
+  /// Longer than any wait that [onward] may ask for.
+  static const _waitLimit = Duration(seconds: 10);
   static const _recentAfter = Duration(seconds: 10);
   static const _saveEvery = Duration(seconds: 10);
   static const _maxSaved = 500;
@@ -116,6 +119,10 @@ class DevicePlayer implements Player {
 
   /// The current song came up by itself or through next, so a missing one may be passed over.
   bool _maySkip = false;
+
+  /// What takes the place of the queue, while it is waited for, and the queue as it was then.
+  ({Onward onward, Set<_Entry> queue})? _coming;
+  Timer? _patience;
 
   int _seeks = 0;
   bool _resumeAfterPause = false;
@@ -179,14 +186,18 @@ class DevicePlayer implements Player {
   @override
   Future<void> playAll(List<Track> tracks, {int start = 0, String? label}) async {
     if (tracks.isEmpty) return;
-    _original = [for (final t in tracks) _Entry(t)];
-    _queue = [..._original];
-    _index = start.clamp(0, tracks.length - 1);
+    _fill([for (final t in tracks) _Entry(t)], start.clamp(0, tracks.length - 1), label);
+    _skippedOne = false;
+    await _start(_index);
+  }
+
+  void _fill(List<_Entry> entries, int start, String? label) {
+    _original = entries;
+    _queue = [...entries];
+    _index = start;
     _label = label;
     if (_shuffle) _shuffleAroundCurrent();
     _saveQueueSoon();
-    _skippedOne = false;
-    await _start(_index);
   }
 
   @override
@@ -243,14 +254,21 @@ class DevicePlayer implements Player {
   Future<void> next() async {
     if (_current == null) return;
     _skippedOne = false;
-    // From the last track this goes to the first, whatever the loop mode, so the button always acts.
-    await _start((_index + 1) % _queue.length, maySkip: true);
+    if (_coming != null) {
+      _want = true;
+      return _change();
+    }
+    if (_index + 1 < _queue.length) return _start(_index + 1, maySkip: true);
+    // The button always acts, whatever the loop mode.
+    _want = true;
+    await (_goOnward(around: true) ?? _start(0, maySkip: true));
   }
 
   @override
   Future<void> previous() async {
     if (_current == null) return;
     _skippedOne = false;
+    if (_coming != null) return _start(_index);
     if (_failure == null && _position.value > const Duration(seconds: 3)) return seek(Duration.zero);
     if (_index > 0) return _start(_index - 1);
     if (_loop == LoopMode.all && _queue.length > 1) return _start(_queue.length - 1);
@@ -265,9 +283,9 @@ class DevicePlayer implements Player {
     _emit();
   }
 
-  Future<void>? Function()? _beforeRepeat;
+  Onward? Function({required bool around})? _onward;
   @override
-  set beforeRepeat(Future<void>? Function()? ask) => _beforeRepeat = ask;
+  set onward(Onward? Function({required bool around})? ask) => _onward = ask;
 
   @override
   Future<void> setShuffle(bool on) async {
@@ -297,6 +315,8 @@ class DevicePlayer implements Player {
   /// Moves to [index] without loading anything.
   void _park(int index, {Duration at = Duration.zero}) {
     _ticket++;
+    _coming = null;
+    _patience?.cancel();
     _want = _pending = _loaded = _buffering = _ended = false;
     _failure = null;
     _source = null;
@@ -354,18 +374,20 @@ class DevicePlayer implements Player {
     } catch (e) {
       if (ticket != _ticket) return;
       final failure = _asFailure(e);
-      if (_skipFor(failure) case final next?) return _start(next, maySkip: true);
+      if (_passOver(failure) case final going?) return going;
       _fail(failure);
     }
   }
 
-  /// Where to go on when the current song is not available. One is passed over, never two in a row.
-  int? _skipFor(AppFailure f) {
+  /// Goes on when the current song is not available. One is passed over, never two in a row, also when the queue
+  /// changed in between.
+  Future<void>? _passOver(AppFailure f) {
     if (!_maySkip || f.kind != FailureKind.unavailable || !_want || _skippedOne) return null;
-    final next = _following();
-    if (next == null || next == _index) return null;
+    // Before going on: the next song may turn out to be missing at once.
     _skippedOne = true;
-    return next;
+    final going = _goOn(passing: true);
+    if (going == null) _skippedOne = false;
+    return going;
   }
 
   /// YouTube's own player plays the current song. True as soon as it is chosen, before it loads.
@@ -427,8 +449,8 @@ class DevicePlayer implements Player {
       // Nobody is listening: open it again when play is pressed.
       _loaded = false;
       _source = null;
-    } else if (_remote ? _skipFor(failure) : null case final next?) {
-      unawaited(_start(next, maySkip: true));
+    } else if (_remote ? _passOver(failure) : null case final going?) {
+      unawaited(going);
     } else {
       _fail(failure);
     }
@@ -454,7 +476,7 @@ class DevicePlayer implements Player {
     _resumeAfterPause = false;
     if (_current == null || _want) return;
     if (_failure != null) return retry();
-    if (_ended) return _start(_index + 1 < _queue.length ? _index + 1 : 0, maySkip: true);
+    if (_ended) return next();
     _want = true;
     _stuckFor = Duration.zero;
     if (!_loaded && !_pending) return _open(reuse: _source);
@@ -580,11 +602,10 @@ class DevicePlayer implements Player {
       unawaited(_open(reuse: source));
       return;
     }
-    final next = _want ? _following() : null;
-    if (next != null) {
-      final wait = next <= _index ? _beforeRepeat?.call() : null;
-      unawaited(wait == null ? _start(next, maySkip: true) : _startAfter(wait, next));
-      return;
+    if (_want) {
+      // Whoever is asked what comes next sees it at its end.
+      _setPosition(length);
+      if (_goOn() case final going?) return unawaited(going);
     }
     _ticket++;
     _want = _loaded = _buffering = false;
@@ -595,25 +616,50 @@ class DevicePlayer implements Player {
     _emit();
   }
 
-  /// The queue begins again once [wait] is over. Pausing or choosing something else meanwhile counts.
-  Future<void> _startAfter(Future<void> wait, int next) async {
+  /// On to what follows this song when nobody presses anything; null when nothing does. [passing] is set when the
+  /// song itself cannot play, so that it does not follow itself.
+  Future<void>? _goOn({bool passing = false}) {
+    if (_index + 1 < _queue.length) return _start(_index + 1, maySkip: true);
+    if (_loop == LoopMode.one) return null;
+    final around = _loop == LoopMode.all;
+    return _goOnward(around: around) ?? (around && !(passing && _queue.length == 1) ? _start(0, maySkip: true) : null);
+  }
+
+  /// On to the songs that take the place of this queue, or null when there are none.
+  Future<void>? _goOnward({required bool around}) {
+    final on = _onward?.call(around: around);
+    if (on == null || on.tracks.isEmpty) return null;
+    _coming = (onward: on, queue: {..._queue});
+    return on.wait == null ? _change() : _changeAfter(on.wait!);
+  }
+
+  /// Pausing or choosing something else meanwhile counts.
+  Future<void> _changeAfter(Future<void> wait) async {
     final ticket = ++_ticket;
+    void go() {
+      if (ticket == _ticket && !_disposed) unawaited(_change());
+    }
+
     _pending = true;
-    _loaded = _buffering = false;
+    _loaded = _buffering = _ended = false;
+    _failure = null;
+    _patience?.cancel();
+    _patience = Timer(_waitLimit, go);
     unawaited(_quietly(_engine.pause()));
     _emit();
     await _quietly(wait);
-    if (ticket != _ticket || _disposed) return;
-    if (_want) return _start(next, maySkip: true);
-    _park(next);
-    _saveSpot();
-    _emit();
+    go();
   }
 
-  /// The track after this one when nobody presses anything.
-  int? _following() {
-    if (_index + 1 < _queue.length) return _index + 1;
-    return _loop == LoopMode.all ? 0 : null;
+  Future<void> _change() async {
+    final (:onward, :queue) = _coming!;
+    // Songs queued during the wait are not lost.
+    final entries = [for (final t in onward.tracks) _Entry(t), ..._original.where((e) => !queue.contains(e))];
+    _fill(entries, _shuffle ? _random.nextInt(onward.tracks.length) : 0, onward.label);
+    if (_want) return _start(_index, maySkip: true);
+    _park(_index);
+    _saveSpot();
+    _emit();
   }
 
   void _onFocus(FocusEvent e) {
@@ -784,7 +830,7 @@ class DevicePlayer implements Player {
     _disposed = true;
     _ticket++;
     _want = _loaded = _pending = false;
-    for (final t in [_ticker, _sleepTimer, _volumeSave, _queueSave]) {
+    for (final t in [_ticker, _sleepTimer, _volumeSave, _queueSave, _patience]) {
       t?.cancel();
     }
     _life.dispose();

@@ -14,7 +14,7 @@ import '../device/skin.dart';
 import '../device/wheel_input.dart';
 import '../screens/app.dart';
 import '../screens/home.dart';
-import '../screens/now_playing.dart' show openSleep, turnRepeat;
+import '../screens/now_playing.dart' show openSleep, repeats, turnRepeat;
 import '../youtube/stage_layout.dart';
 import 'front_key.dart';
 import 'front_painter.dart';
@@ -291,7 +291,7 @@ class _Deck extends StatelessWidget {
               text: 'Repeat',
               size: signed,
               print: s.loop == LoopMode.one ? Print.repeatOne : Print.repeat,
-              state: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => app.deck.loaded == null ? 'All' : 'This side', LoopMode.one => 'This song' },
+              state: repeats(app),
               u: u,
               lit: s.loop != LoopMode.off,
               onTap: () => turnRepeat(app)),

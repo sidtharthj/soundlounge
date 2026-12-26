@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/source/source_http.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/source/source_http.dart';
 
 void main() {
   test('answers and trouble become the right kind of failure', () {

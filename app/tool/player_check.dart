@@ -3,6 +3,7 @@
 //   flutter run --release -t tool/player_check.dart
 // Lines begin with CHECK. YouTube may turn away a computer in a data centre; that is noted, not counted as a failure.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -10,13 +11,13 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
-import 'package:soundlounge/device/feedback.dart';
-import 'package:soundlounge/main.dart' as real;
-import 'package:soundlounge/screens/app.dart';
-import 'package:soundlounge/screens/deck.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/desktop/desktop_window.dart';
+import 'package:phonl/device/feedback.dart';
+import 'package:phonl/main.dart' as real;
+import 'package:phonl/screens/app.dart';
+import 'package:phonl/screens/deck.dart';
 
 class _Folders extends PathProviderPlatform {
   _Folders(this.dir);
@@ -37,9 +38,11 @@ void _log(String s) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final dir = Directory.systemTemp.createTempSync('soundlounge_check').path;
-  _file = File(Platform.environment['SOUNDLOUNGE_CHECK'] ?? '$dir/log.txt').openWrite();
+  final dir = Directory.systemTemp.createTempSync('phonl_check').path;
+  _file = File(Platform.environment['PHONL_CHECK'] ?? '$dir/log.txt').openWrite();
   PathProviderPlatform.instance = _Folders(dir);
+  // A playlist from 2.4, with an own file nobody has any more: it has to become a mixtape.
+  _playlist(dir);
   FlutterError.onError = (e) => _log('FAILED ${e.exceptionAsString()}');
   debugPrint = (s, {wrapWidth}) => _log('app: $s');
   openDesktopWindow();
@@ -52,6 +55,20 @@ Future<void> main() async {
     return app;
   }));
 }
+
+void _playlist(String dir) => File('$dir/library/playlists.json')
+  ..parent.createSync(recursive: true)
+  ..writeAsStringSync(jsonEncode({
+    'version': 1,
+    'items': [
+      {
+        'id': 'old1',
+        'title': 'From before',
+        'created': DateTime(2026, 12).microsecondsSinceEpoch,
+        'tracks': [for (var i = 0; i < 5; i++) {'id': 'file:$i', 'title': 'Song $i', 'artist': 'Someone', 'ms': i == 2 ? 0 : 200000}],
+      },
+    ],
+  }));
 
 /// A few seconds of one note.
 String _note(String dir, String name, double pitch, int seconds) {
@@ -95,6 +112,10 @@ Future<void> _run(App app, String dir) async {
   void say(String what, bool ok) => _log('${ok ? 'ok' : 'FAILED'} $what: ${now()}');
   bool moving() => p.state.value.status == PlayerStatus.playing && p.position.value > const Duration(milliseconds: 800);
 
+  final old = app.library.mixtape('old1');
+  _log('${old != null && old.songs.map((t) => t.title).join() == 'Song 0Song 1Song 2Song 3Song 4' && old.sideB.isNotEmpty ? 'ok' : 'FAILED'} '
+      'the old playlist is a mixtape: ${old?.title}, ${old?.sideA.length} and ${old?.sideB.length} songs');
+
   // Just audible, so that the deck makes its sounds as well.
   await p.setVolume(0.03);
   await Future<void>.delayed(const Duration(seconds: 2));
@@ -112,14 +133,7 @@ Future<void> _run(App app, String dir) async {
   await p.toggle();
   say('it ends by itself', await until(() => p.state.value.ended, 12));
 
-  // The length of a file is known once it has been played, and only then is it let onto a tape.
-  for (final name in ['Two', 'Three']) {
-    app.play([files[name]!], 0);
-    say('$name plays', await until(moving, 12));
-  }
-  for (final t in app.library.files) {
-    files[t.title] = t;
-  }
+  // Two and Three have not been played, so nobody knows their length yet.
   final made = await app.library.createMixtape(title: 'Rainy bus rides', labelColor: 1);
   await app.library.addToMixtape(made.id, TapeSide.a, files['One']!);
   await app.library.addToMixtape(made.id, TapeSide.a, files['Two']!);
@@ -128,16 +142,17 @@ Future<void> _run(App app, String dir) async {
   _log('${tape.sideA.length == 2 && tape.sideB.length == 1 ? 'ok' : 'FAILED'} the tape has ${tape.sideA.length} and ${tape.sideB.length} songs');
   app.playTape(tape, TapeSide.a);
   say('side A plays', await until(() => moving() && deck.loaded?.side == TapeSide.a, 12));
-  deck.swap();
-  say('side B plays', await until(() => moving() && deck.loaded?.side == TapeSide.b, 12));
+  say('side B follows by itself', await until(() => moving() && deck.loaded?.side == TapeSide.b, 25));
   say('side B ends', await until(() => deck.ended, 12));
+  deck.swap();
+  say('swapped by hand', await until(() => moving() && deck.loaded?.side == TapeSide.a, 12));
+  deck.swap();
+  say('and back', await until(() => moving() && deck.loaded?.side == TapeSide.b, 12));
   await Future<void>.delayed(const Duration(seconds: 1));
   unawaited(deck.rewind());
   say('rewound by hand', await until(moving, 12));
   await p.setLoop(LoopMode.all);
-  final before = moves.length;
-  say('repeat rewinds', await until(() => moves.length > before && moves.last == DeckMove.rewind, 12));
-  say('and plays again', await until(moving, 12));
+  say('repeat goes back to side A', await until(() => moving() && deck.loaded?.side == TapeSide.a, 12));
   await p.setLoop(LoopMode.off);
   _log('moves: ${moves.map((m) => m.name).join(', ')}');
 

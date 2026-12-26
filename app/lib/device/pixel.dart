@@ -3,6 +3,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import 'skin.dart';
@@ -219,14 +220,21 @@ class _StepPainter extends CustomPainter {
       o.v != v || o.on != on || o.off != off || o.active != active || o.vertical != vertical;
 }
 
-/// One side of tape laid flat: each song is a block as long as its running time, the rest is blank tape.
+/// Songs whose length is not known yet count as much as the others do on average.
+List<Duration> evenedOut(List<Duration> songs) {
+  final known = songs.where((d) => d > Duration.zero);
+  if (known.length == songs.length) return songs;
+  final usual = known.isEmpty ? const Duration(minutes: 3) : known.reduce((a, b) => a + b) ~/ known.length;
+  return [for (final d in songs) d > Duration.zero ? d : usual];
+}
+
+/// Tape laid flat: each song is a block as long as its running time.
 class TapeStrip extends StatelessWidget {
-  const TapeStrip({super.key, required this.songs, required this.total, this.playing = -1, this.head});
+  const TapeStrip({super.key, required this.songs, this.playing = -1, this.head});
   final List<Duration> songs;
-  final Duration total;
   final int playing;
 
-  /// Playhead, 0..1 of the whole side.
+  /// Playhead, 0..1 of the whole tape.
   final double? head;
   @override
   Widget build(BuildContext context) =>
@@ -241,13 +249,19 @@ class _StripPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = Paint()..isAntiAlias = false;
     canvas.drawRect(Rect.fromLTWH(0, size.height / 2 - 1, size.width, 2), p..color = skin.tones[1]);
+    final songs = evenedOut(s.songs), whole = math.max(1, songs.fold(0, (n, d) => n + d.inMilliseconds));
+    // So many songs that none could be told from the next are drawn as one.
+    final one = songs.length * 4 > size.width;
+    if (one) canvas.drawRect(Offset.zero & size, p..color = skin.tones[2]);
+    Rect? now;
     var x = 0.0;
-    for (var i = 0; i < s.songs.length; i++) {
-      final w = size.width * s.songs[i].inMilliseconds / math.max(1, s.total.inMilliseconds);
-      canvas.drawRect(Rect.fromLTWH(x, 0, math.max(2, w - 2), size.height),
-          p..color = i == s.playing ? skin.ink : skin.tones[2]);
+    for (final (i, d) in songs.indexed) {
+      final w = size.width * d.inMilliseconds / whole;
+      if (i == s.playing) now = Rect.fromLTWH(math.min(x, size.width - 3), 0, math.max(3, w - 2), size.height);
+      if (!one) canvas.drawRect(Rect.fromLTWH(x, 0, math.max(2, w - 2), size.height), p..color = skin.tones[2]);
       x += w;
     }
+    if (now != null) canvas.drawRect(now, p..color = skin.ink);
     if (s.head case final h?) {
       canvas.drawRect(
           Rect.fromLTWH((size.width * h).clamp(0, size.width - 3), -3, 3, size.height + 6), p..color = skin.accent);
@@ -255,5 +269,9 @@ class _StripPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StripPainter o) => true;
+  bool shouldRepaint(_StripPainter o) =>
+      o.skin != skin ||
+      o.s.playing != s.playing ||
+      o.s.head != s.head ||
+      !listEquals(o.s.songs, s.songs);
 }

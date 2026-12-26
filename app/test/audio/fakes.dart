@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:soundlounge/audio/engine.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
+import 'package:phonl/audio/engine.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
 
 Track track(String id, {int seconds = 60, String? link}) => Track(
       id: id.contains(':') ? id : 'file:$id',

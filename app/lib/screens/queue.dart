@@ -7,16 +7,11 @@ import '../device/pixel.dart';
 import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import 'app.dart';
-import 'playlists.dart';
+import 'mixtapes.dart';
 import 'tracks.dart';
 
 class QueueScreen extends StatelessWidget {
   const QueueScreen({super.key});
-
-  static Future<void> _save(App app, PlayerSnapshot s) async {
-    final id = await newPlaylist(app, tracks: s.queue, name: s.sourceLabel ?? '');
-    if (id != null) app.nav.say('Saved. You find it under playlists.');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +36,7 @@ class QueueScreen extends StatelessWidget {
                   child: Text('From ${s.sourceLabel}', style: readingText(skin.soft), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
           rows: [
-            WheelRow('Save as playlist', glyph: Glyph.plus, chevron: true, onSelect: () => _save(app, s)),
+            WheelRow('Save as a mixtape', glyph: Glyph.plus, chevron: true, onSelect: () => saveAsMixtape(app, s.queue, s.sourceLabel)),
             for (var i = 0; i < s.queue.length; i++)
               queueRow(app, s, i),
           ],

@@ -4,13 +4,13 @@ library;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/device/dithered_art.dart';
-import 'package:soundlounge/device/feedback.dart';
-import 'package:soundlounge/screens/app.dart';
-import 'package:soundlounge/update/updater.dart';
-import 'package:soundlounge/youtube/youtube_stage.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/device/dithered_art.dart';
+import 'package:phonl/device/feedback.dart';
+import 'package:phonl/screens/app.dart';
+import 'package:phonl/update/updater.dart';
+import 'package:phonl/youtube/youtube_stage.dart';
 
 Track song(int n, String title, String artist, int seconds, {String source = 'youtube', String? art}) => Track(
       id: '$source:$n',
@@ -59,38 +59,6 @@ class FakeLibrary extends ChangeNotifier implements Library {
   @override
   List<Track> liked = [], recent = [], files = [];
   @override
-  List<Playlist> playlists = [];
-  @override
-  Playlist? playlist(String id) => playlists.where((p) => p.id == id).firstOrNull;
-  @override
-  Future<Playlist> createPlaylist(String title, {List<Track> tracks = const []}) async {
-    final p = Playlist(id: 'p${_next++}', title: title, createdAt: DateTime(2026), tracks: {...tracks}.toList());
-    playlists = [p, ...playlists];
-    notifyListeners();
-    return p;
-  }
-
-  @override
-  Future<void> savePlaylist(Playlist p) async {
-    playlists = [for (final x in playlists) x.id == p.id ? p : x];
-    notifyListeners();
-  }
-
-  @override
-  Future<void> deletePlaylist(String id) async {
-    playlists = playlists.where((p) => p.id != id).toList();
-    notifyListeners();
-  }
-
-  @override
-  Future<bool> addToPlaylist(String id, Track t) async {
-    final p = playlist(id)!;
-    if (p.tracks.contains(t)) return false;
-    await savePlaylist(p.copyWith(tracks: [...p.tracks, t]));
-    return true;
-  }
-
-  @override
   List<Mixtape> mixtapes = [];
   final Map<String, Object> settings = {};
   int _next = 1;
@@ -110,9 +78,10 @@ class FakeLibrary extends ChangeNotifier implements Library {
   @override
   Mixtape? mixtape(String id) => mixtapes.where((m) => m.id == id).firstOrNull;
   @override
-  Future<Mixtape> createMixtape({required String title, int minutes = 60, int labelColor = 0, String note = ''}) async {
+  Future<Mixtape> createMixtape({required String title, int labelColor = 0, String note = '', List<Track> songs = const []}) async {
+    final (:a, :b) = Mixtape.halves(songs);
     final m = Mixtape(
-        id: 't${_next++}', title: title, minutes: minutes, labelColor: labelColor, note: note, createdAt: DateTime(2026));
+        id: 't${_next++}', title: title, labelColor: labelColor, note: note, createdAt: DateTime(2026), sideA: a, sideB: b);
     mixtapes = [m, ...mixtapes];
     notifyListeners();
     return m;
@@ -133,7 +102,7 @@ class FakeLibrary extends ChangeNotifier implements Library {
   @override
   Future<bool> addToMixtape(String id, TapeSide side, Track t) async {
     final m = mixtape(id)!;
-    if (m.side(side).contains(t) || !m.fits(t, side)) return false;
+    if (m.side(side).contains(t)) return false;
     await saveMixtape(side == TapeSide.a ? m.copyWith(sideA: [...m.sideA, t]) : m.copyWith(sideB: [...m.sideB, t]));
     return true;
   }
@@ -142,7 +111,7 @@ class FakeLibrary extends ChangeNotifier implements Library {
   String shareCode(Mixtape m) => 'code:${m.title}';
   @override
   Future<Mixtape> importShareCode(String code) async {
-    if (!code.startsWith('code:')) throw const AppFailure(FailureKind.badLink, 'That is not a tape code.');
+    if (!code.startsWith('code:')) throw const AppFailure(FailureKind.badLink, 'That is not a mixtape code.');
     return createMixtape(title: code.substring(5));
   }
 
@@ -173,7 +142,7 @@ class FakeLibrary extends ChangeNotifier implements Library {
   String exportBackup() => '{}';
   @override
   Future<int> importBackup(String json) async {
-    if (json != '{}') throw const AppFailure(FailureKind.storage, 'That file is not a SoundLounge backup.');
+    if (json != '{}') throw const AppFailure(FailureKind.storage, 'That file is not a PhonL backup.');
     return 0;
   }
 }
@@ -225,7 +194,19 @@ class FakePlayer implements Player {
   @override
   Future<void> next() async {
     calls.add('next');
-    put(index: (state.value.index + 1) % state.value.queue.length);
+    await _go(around: true);
+  }
+
+  /// The current song has played to its end.
+  Future<void> finish() => _go(around: state.value.loop == LoopMode.all);
+
+  Future<void> _go({required bool around}) async {
+    final s = state.value;
+    if (s.index + 1 < s.queue.length) return put(index: s.index + 1);
+    final on = onward?.call(around: around);
+    if (on == null) return around ? put(index: 0) : put(status: PlayerStatus.paused, ended: true);
+    await on.wait;
+    await playAll(on.tracks, label: on.label);
   }
 
   @override
@@ -239,7 +220,7 @@ class FakePlayer implements Player {
   @override
   Future<void> setShuffle(bool on) async => put(shuffle: on);
   @override
-  Future<void>? Function()? beforeRepeat;
+  Onward? Function({required bool around})? onward;
   @override
   void setSleepTimer(Duration? d) => sleepRemaining.value = d;
   @override
@@ -294,10 +275,6 @@ class Rig {
     library
       ..liked = songs.sublist(0, 7)
       ..recent = songs
-      ..playlists = [
-        Playlist(id: 'x', title: 'Slow Sundays', createdAt: DateTime(2026), tracks: songs.sublist(0, 6)),
-        Playlist(id: 'y', title: 'Songs to learn', createdAt: DateTime(2026)),
-      ]
       ..files = [song(90, 'Garden recording, May', 'Unknown artist', 754, source: 'file')]
       ..mixtapes = [
         Mixtape(
@@ -308,7 +285,7 @@ class Rig {
             createdAt: DateTime(2026),
             sideA: [songs[0], songs[3], songs[4], songs[8]],
             sideB: [songs[9], songs[7]]),
-        Mixtape(id: 'b', title: 'Kitchen, late', labelColor: 3, minutes: 90, createdAt: DateTime(2026), sideA: [songs[5]]),
+        Mixtape(id: 'b', title: 'Kitchen, late', labelColor: 3, createdAt: DateTime(2026), sideA: [songs[5]]),
         Mixtape(id: 'c', title: 'Long drive north', labelColor: 0, createdAt: DateTime(2026), sideA: [songs[1], songs[9]]),
       ];
   }

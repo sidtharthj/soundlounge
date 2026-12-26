@@ -78,11 +78,27 @@ class JsonStore {
 
   /// Keeps an unreadable file under another name so that later saves cannot overwrite it.
   Future<void> setAside(File file, {bool copy = false}) async {
-    final target = p.join(_dir, '$name.corrupt-${DateTime.now().microsecondsSinceEpoch}-${_asideCount++}.json');
+    final target = _spare('corrupt');
     try {
       copy ? await file.copy(target) : await file.rename(target);
     } on FileSystemException {
       // Nothing more can be done, and startup must go on.
+    }
+  }
+
+  String _spare(String why) =>
+      p.join(_dir, '$name.$why-${DateTime.now().microsecondsSinceEpoch}-${_asideCount++}.json');
+
+  /// Keeps the document under another name for good, so that [load] finds nothing any more. What [load] prefers
+  /// goes last: cut short, it still finds that and not an older copy. Returns false when it is not done yet.
+  Future<bool> retire() async {
+    try {
+      for (final file in [_bak, _tmp, main]) {
+        if (await file.exists()) await renameFile(file, _spare('moved'));
+      }
+      return true;
+    } on FileSystemException {
+      return false;
     }
   }
 

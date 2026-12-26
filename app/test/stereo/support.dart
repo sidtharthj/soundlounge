@@ -2,8 +2,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/device/device_shell.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
+import 'package:phonl/device/device_shell.dart';
+import 'package:phonl/desktop/desktop_window.dart';
 
 import '../ui/fakes.dart';
 import '../ui/support.dart';

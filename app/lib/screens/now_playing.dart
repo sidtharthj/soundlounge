@@ -17,7 +17,6 @@ import '../device/wheel_math.dart';
 import '../stereo/stereo_scope.dart';
 import '../youtube/stage_layout.dart';
 import 'app.dart';
-import 'deck.dart';
 import 'deck_view.dart';
 import 'mixtapes.dart';
 import 'queue.dart';
@@ -152,7 +151,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         if (t == null && !moving) {
           return WheelList(
             header: const MessagePanel(
-                glyph: Glyph.tape, title: 'Nothing playing', text: 'Find a song, or put on one of your tapes.'),
+                glyph: Glyph.tape, title: 'Nothing playing', text: 'Find a song, or put on one of your mixtapes.'),
             rows: [
               WheelRow('Search', chevron: true, onSelect: app.openSearch),
               WheelRow('Mixtapes', chevron: true, onSelect: () => app.nav.push<void>('Mixtapes', (_) => const MixtapesScreen(), name: 'Mixtapes')),
@@ -305,7 +304,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       );
 
   Widget _picture(Skin skin, PlayerSnapshot s, Track t) {
-    final on = playingTape(app.library, s);
+    final on = app.deck.playing;
     return LayoutBuilder(builder: (context, box) {
       final volume = _volume(skin, s);
       final Widget main;
@@ -313,7 +312,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       if (on != null) {
         final deck = DeckView.sizeFor(Size(box.maxWidth - 40, box.maxHeight));
         height = deck.height;
-        final songs = on.tape.side(on.side);
         // Room to spare goes to the side laid flat, so the end of the tape is in view.
         final strip = box.maxHeight - height >= 28;
         if (strip) height += 28;
@@ -326,7 +324,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 DeckView(app: app, size: deck),
                 if (strip) ...[
                   const SizedBox(height: 14),
-                  TapeProgress(app: app, songs: songs, tape: on.tape, playing: songs.indexOf(t)),
+                  TapeProgress(app: app),
                 ],
               ]),
             ),
@@ -401,6 +399,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           if (!short)
             Row(children: [
               Expanded(child: Text(t.artist, style: readingText(skin.ink, size: 16), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (on != null && s.shuffle)
+                Semantics(label: 'Shuffle on', child: Padding(padding: const EdgeInsets.only(left: 6), child: PixelIcon(Glyph.shuffle, color: skin.ink))),
               if (on != null) Text(' Side ${sideName(on.side)}', style: pixelText(skin.ink, 18, height: 1.1)),
             ]),
         ]),
@@ -569,21 +569,30 @@ List<WheelRow> playingRows(App app, Track track) {
   final on = app.deck.loaded;
   return [
     ...tapeRows(app),
-    if (on != null) WheelRow('Open the tape', glyph: Glyph.tape, chevron: true, onSelect: () => openTape(app, on.tape.id)),
+    if (on != null) WheelRow('Open the mixtape', glyph: Glyph.tape, chevron: true, onSelect: () => openTape(app, on.tape.id)),
     WheelRow('Queue',
         detail: s.queue.isEmpty ? 'Empty' : '${s.index + 1} of ${s.queue.length}', chevron: true, onSelect: () => openQueue(app)),
     if (track.isYouTube && track.link != null) WheelRow('Open in YouTube', onSelect: () => openOnYouTube(app, track)),
     ...songActions(app, track),
-    if (on == null) WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: app.toggleShuffle),
-    WheelRow('Repeat',
-        detail: switch (s.loop) { LoopMode.off => 'Off', LoopMode.all => on == null ? 'All' : 'This side', LoopMode.one => 'This song' },
-        onSelect: () => turnRepeat(app)),
+    WheelRow('Shuffle', detail: s.shuffle ? 'On' : 'Off', onSelect: app.toggleShuffle),
+    WheelRow('Repeat', detail: repeats(app), onSelect: () => turnRepeat(app)),
     WheelRow('Sleep timer', detail: sleep == null ? 'Off' : '${sleep.inMinutes + 1} min', chevron: true, onSelect: () => openSleep(app)),
   ];
 }
 
 void openQueue(App app) => app.nav.push<void>('Queue', (_) => const QueueScreen(), name: 'queue');
 void openSleep(App app) => app.nav.push<void>('Sleep timer', (_) => const SleepScreen(), name: 'sleep');
+
+/// What is repeated, in a word or two.
+String repeats(App app) => switch (app.player.state.value.loop) {
+      LoopMode.off => 'Off',
+      LoopMode.one => 'This song',
+      LoopMode.all => switch (app.deck.loaded?.tape) {
+          null => 'All',
+          final m when m.sideA.isEmpty || m.sideB.isEmpty => 'This side',
+          _ => 'Both sides',
+        },
+    };
 
 /// Off, all, this song, and round again.
 void turnRepeat(App app) =>

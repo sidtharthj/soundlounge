@@ -7,9 +7,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/device/click_wheel.dart';
-import 'package:soundlounge/device/dot_screen.dart';
-import 'package:soundlounge/screens/device_app.dart';
+import 'package:phonl/device/click_wheel.dart';
+import 'package:phonl/device/dot_screen.dart';
+import 'package:phonl/screens/device_app.dart';
 
 import 'fakes.dart';
 

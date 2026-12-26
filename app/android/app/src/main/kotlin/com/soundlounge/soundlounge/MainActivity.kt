@@ -11,7 +11,7 @@ import java.io.File
 class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "soundlounge/update").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phonl/update").setMethodCallHandler { call, result ->
             if (call.method != "install") return@setMethodCallHandler result.notImplemented()
             try {
                 // The provider hands out nothing but the folder of the update, see res/xml/update_paths.xml.

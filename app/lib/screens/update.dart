@@ -44,8 +44,8 @@ class _UpdateScreenState extends State<UpdateScreen> {
           final how = !_updates.installer.closes
               ? 'Your phone asks once more before it installs it.'
               : _updates.installer.ending.endsWith('.dmg')
-                  ? 'SoundLounge closes and a window opens. Drag the app onto Applications there and choose Replace.'
-                  : 'SoundLounge closes for a moment and opens again by itself.';
+                  ? 'PhonL closes and a window opens. Drag the app onto Applications there and choose Replace.'
+                  : 'PhonL closes for a moment and opens again by itself.';
           final keeps = 'Your songs, tapes and settings stay.';
           return WheelList(
             header: switch (s.step) {

@@ -157,7 +157,7 @@ class DeviceShell extends StatelessWidget {
               child: MediaQuery.withNoTextScaling(
                 child: Row(children: [
                   ExcludeSemantics(
-                    child: Text('SoundLounge',
+                    child: Text('PhonL',
                         style: readingText(const Color(0xFFD9D7D0), size: l.wide ? 15 : 14, bold: true, height: 1)),
                   ),
                   const Spacer(),

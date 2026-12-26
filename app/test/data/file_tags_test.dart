@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:soundlounge/data/file_tags.dart';
+import 'package:phonl/data/file_tags.dart';
 
 List<int> size(int n, {bool safe = true}) =>
     safe ? [n >> 21 & 127, n >> 14 & 127, n >> 7 & 127, n & 127] : [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255];

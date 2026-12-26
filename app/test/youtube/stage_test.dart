@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/device/click_wheel.dart';
-import 'package:soundlounge/device/wheel_list.dart';
-import 'package:soundlounge/screens/tracks.dart';
-import 'package:soundlounge/youtube/stage_layout.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/device/click_wheel.dart';
+import 'package:phonl/device/wheel_list.dart';
+import 'package:phonl/screens/tracks.dart';
+import 'package:phonl/youtube/stage_layout.dart';
 
 import '../ui/fakes.dart';
 import '../ui/shots_test.dart' show youTubeSongs;

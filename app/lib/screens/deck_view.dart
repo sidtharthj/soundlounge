@@ -76,14 +76,13 @@ class LoadedCassette extends StatelessWidget {
         app: app,
         builder: (context, m, t) {
           final mine = m != null && m.tape.id == tape.id && m.side == side ? m : null;
-          final s = app.player.state.value, on = playingTape(app.library, s);
+          final s = app.player.state.value, on = app.deck.playing;
           final playing = mine == null && s.status == PlayerStatus.playing && on?.tape.id == tape.id && on?.side == side;
           final turning = mine?.move == DeckMove.turn, back = turning && t < 0.5;
           final cassette = Cassette(
             title: tape.title,
             label: tapeLabel(tape.labelColor),
             side: sideName(back ? otherSide(side) : side),
-            minutes: tape.minutes,
             width: width,
             wound: switch (mine?.move) { null => wound, DeckMove.rewind => mine!.from * (1 - t), _ => back ? mine!.from : 0 },
             turning: playing || mine?.move == DeckMove.rewind,
@@ -149,11 +148,9 @@ class DeckView extends StatelessWidget {
                             title: on.tape.title,
                             label: tapeLabel(on.tape.labelColor),
                             side: sideName(back ? otherSide(on.side) : on.side),
-                            minutes: on.tape.minutes,
                             dot: dot,
-                            // In steps the eye can follow, not at every tick of the player.
                             wound: m == null
-                                ? (app.deck.wound * 400).round() / 400
+                                ? _seen(app.deck.wound)
                                 : (rewinding ? m.from * (1 - t) : (back ? m.from : 0)),
                             turning: run,
                             rewinding: rewinding,
@@ -246,9 +243,8 @@ class TapePanel extends StatelessWidget {
           builder: (_, _) {
             final on = app.deck.loaded;
             if (on == null) return const SizedBox();
-            final songs = on.tape.side(on.side), below = 14 + 12 + 10 + low;
+            final below = 14 + 12 + 10 + low;
             final deck = DeckView.sizeFor(Size(box.maxWidth, box.maxHeight - below));
-            final now = app.deck.motion.value == null ? songs.indexOf(app.player.state.value.current!) : -1;
             return Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.center, children: [
               DeckView(app: app, size: deck),
               if (box.maxHeight >= deck.height + below)
@@ -256,7 +252,7 @@ class TapePanel extends StatelessWidget {
                   width: deck.width,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const SizedBox(height: 14),
-                    TapeProgress(app: app, songs: songs, tape: on.tape, playing: now),
+                    TapeProgress(app: app),
                     const SizedBox(height: 10),
                     SizedBox(
                       height: low,
@@ -272,36 +268,35 @@ class TapePanel extends StatelessWidget {
   }
 }
 
-/// The side laid flat, with the place it is at.
+/// The side in the deck laid flat, its songs in the order they play, with the place it is at.
 class TapeProgress extends StatelessWidget {
-  const TapeProgress({super.key, required this.app, required this.songs, required this.tape, required this.playing});
+  const TapeProgress({super.key, required this.app});
   final App app;
-  final List<Track> songs;
-  final Mixtape tape;
-  final int playing;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app.player.position,
-        builder: (_, _) => TapeStrip(
-          songs: [for (final t in songs) t.duration],
-          total: tape.sideLength,
-          playing: playing,
-          head: app.deck.motion.value == null ? app.deck.wound : 0,
-        ),
+        builder: (_, _) {
+          final deck = app.deck;
+          if (deck.motion.value case final m?) return TapeStrip(songs: [for (final t in m.tape.side(m.side)) t.duration], head: 0);
+          return TapeStrip(songs: deck.lengths, playing: app.player.state.value.index, head: _seen(deck.wound));
+        },
       );
 }
+
+/// In steps the eye can follow, not at every tick of the player.
+double _seen(double wound) => (wound * 400).round() / 400;
 
 /// What the deck is doing, in a few words.
 String deckLine(App app) {
   final on = app.deck.loaded;
   if (on == null) return '';
-  final side = 'ide ${sideName(on.side)}', s = app.player.state.value, songs = on.tape.side(on.side);
+  final side = 'ide ${sideName(on.side)}', s = app.player.state.value;
   return switch (app.deck.motion.value?.move) {
     DeckMove.load => 'Putting in s$side',
     DeckMove.turn => 'Turning over to s$side',
     DeckMove.rewind => 'Rewinding s$side',
     null when s.ended => 'S$side has ended',
-    null => 'S$side, song ${songs.indexOf(s.current!) + 1} of ${songs.length}',
+    null => 'S$side, song ${s.index + 1} of ${s.queue.length}',
   };
 }
 

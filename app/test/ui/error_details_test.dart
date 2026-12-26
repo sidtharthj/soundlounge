@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/screens/app.dart';
+import 'package:phonl/screens/app.dart';
 
 void main() {
   test('copied error details do not name the user', () {

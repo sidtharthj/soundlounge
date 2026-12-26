@@ -5,11 +5,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
-import 'package:soundlounge/device/click_wheel.dart';
-import 'package:soundlounge/device/device_shell.dart';
-import 'package:soundlounge/device/dot_screen.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/desktop/desktop_window.dart';
+import 'package:phonl/device/click_wheel.dart';
+import 'package:phonl/device/device_shell.dart';
+import 'package:phonl/device/dot_screen.dart';
 
 import '../ui/fakes.dart';
 import '../ui/shots_test.dart' show screens;

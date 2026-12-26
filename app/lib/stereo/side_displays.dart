@@ -184,6 +184,16 @@ class UpNextDisplay extends StatelessWidget {
     );
   }
 
+  String _afterSide(PlayerSnapshot s) {
+    final next = app.deck.after(around: s.loop == LoopMode.all);
+    if (next == null) return 'This is the last song on the tape.';
+    if (next.side == app.deck.playing!.side) return 'This is the last song. After it the tape rewinds and starts again.';
+    final side = sideName(next.side);
+    return s.shuffle
+        ? 'After this song the tape turns over to side $side.'
+        : 'After this song the tape turns over. Side $side starts with ${next.tape.side(next.side).first.title}.';
+  }
+
   Widget _nothing(Skin skin, PlayerSnapshot s) => ClipRect(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
@@ -191,10 +201,9 @@ class UpNextDisplay extends StatelessWidget {
             s.queue.isEmpty
                 ? 'The queue is empty. Songs you play line up here.'
                 : switch (s.loop) {
-                    LoopMode.all when app.deck.loaded != null => 'This is the last song. After it the tape rewinds and starts again.',
-                    LoopMode.all => 'This is the last song. After it the queue starts again.',
                     LoopMode.one => 'This is the last song, and it repeats.',
-                    LoopMode.off when app.deck.loaded != null => 'This is the last song on this side.',
+                    _ when app.deck.playing != null => _afterSide(s),
+                    LoopMode.all => 'This is the last song. After it the queue starts again.',
                     LoopMode.off => 'This is the last song. Hold the scroll knob on another one to add it.',
                   },
             style: readingText(skin.ink, size: 16),

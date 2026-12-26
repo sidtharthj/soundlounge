@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "SoundLounge" "\0"
-            VALUE "FileDescription", "SoundLounge" "\0"
+            VALUE "CompanyName", "PhonL" "\0"
+            VALUE "FileDescription", "PhonL" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "soundlounge" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 SoundLounge" "\0"
-            VALUE "OriginalFilename", "soundlounge.exe" "\0"
-            VALUE "ProductName", "SoundLounge" "\0"
+            VALUE "InternalName", "phonl" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 PhonL" "\0"
+            VALUE "OriginalFilename", "phonl.exe" "\0"
+            VALUE "ProductName", "PhonL" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

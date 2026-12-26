@@ -207,12 +207,12 @@ class BackupScreen extends StatelessWidget {
     return WheelList(
       header: const MessagePanel(
         title: 'Keep a copy',
-        text: 'A backup holds your likes, playlists, tapes, recent songs and settings. Music files and your YouTube account are not included.',
+        text: 'A backup holds your likes, mixtapes, recent songs and settings. Music files and your YouTube account are not included.',
       ),
       rows: [
         WheelRow('Save a backup', onSelect: () => app.attempt(() async {
               final d = DateTime.now();
-              final name = 'soundlounge-${d.year}-${two(d.month)}-${two(d.day)}.json';
+              final name = 'phonl-${d.year}-${two(d.month)}-${two(d.day)}.json';
               if (await app.system.saveText(name, app.library.exportBackup())) app.nav.say('Backup saved.');
             })),
         WheelRow('Load a backup', sub: 'Adds to what is here, removes nothing', onSelect: () => app.attempt(() async {
@@ -245,6 +245,11 @@ class ControlsScreen extends StatelessWidget {
             'Select. Hold it on a song for more options. On Now playing, press it to turn the wheel into a seek control.'),
         ('MENU', 'Go back. Hold it to go home.'),
       ],
+      (
+        'Mixtapes',
+        'A mixtape is a playlist with two sides. When side A is over it turns itself over and plays side B. '
+            '$optionsHint on any song to put it on one.'
+      ),
       const ('Cover', 'Press and hold to see the original picture.'),
       (
         'Keyboard',
@@ -270,7 +275,7 @@ class AboutScreen extends StatelessWidget {
     return WheelList(
       header: const MessagePanel(
         glyph: Glyph.tape,
-        title: 'SoundLounge Pocket',
+        title: 'PhonL',
         text: 'Version $appVersion. Free, and no account needed. Nothing you do here is sent to us.',
       ),
       rows: [
@@ -286,7 +291,7 @@ class CreditsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PlainPage([
         ('Songs', 'Every song belongs to its artist. $optionsHint on a song and choose credit to see its page.'),
-        ('YouTube', 'Songs play in YouTube\'s own player, under YouTube\'s terms of service. SoundLounge is not made or approved by YouTube.'),
+        ('YouTube', 'Songs play in YouTube\'s own player, under YouTube\'s terms of service. PhonL is not made or approved by YouTube.'),
         ('Typefaces', 'Pixelify Sans by Stefie Justprince, Atkinson Hyperlegible by the Braille Institute and Righteous by Astigmatic, all under the SIL Open Font License.'),
       ]);
 }

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:soundlounge/core/models.dart';
+import 'package:phonl/core/models.dart';
 
 /// A client that answers from [answer] and remembers every request.
 class FakeHost {

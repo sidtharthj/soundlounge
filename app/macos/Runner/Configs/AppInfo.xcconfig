@@ -5,10 +5,11 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = SoundLounge
+PRODUCT_NAME = PhonL
 
 // The application's bundle identifier
+// Kept from the app's earlier name, because the system keeps the library under it.
 PRODUCT_BUNDLE_IDENTIFIER = com.soundlounge.soundlounge
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 SoundLounge
+PRODUCT_COPYRIGHT = Copyright © 2026 PhonL

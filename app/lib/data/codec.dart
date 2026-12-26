@@ -1,8 +1,11 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import '../core/models.dart';
+import 'tape_rules.dart';
 
 /// JSON for stored items, and strict parsing for data that came from somebody else.
 /// Parsers throw [FormatException] or [TypeError]; callers turn that into an [AppFailure].
-/// A list or tape leaves out the songs for which `track` returns null.
+/// A mixtape leaves out the songs for which `track` returns null.
 
 const _maxText = 1000;
 const _maxId = 64;
@@ -28,7 +31,7 @@ Track storedTrack(Object? json) {
 }
 
 /// Reads a track from a share code or a backup file. Addresses in there are never used: a cover or
-/// page somewhere else would tell its owner who opened the tape. They are made from the id instead.
+/// page somewhere else would tell its owner who opened the mixtape. They are made from the id instead.
 Track foreignTrack(Object? json) {
   final t = storedTrack(json);
   if (t.id.length > _maxText || t.duration > const Duration(days: 365)) {
@@ -55,6 +58,20 @@ String cleanText(String s, {bool multiline = false}) {
   return String.fromCharCodes(s.runes.map((r) => r >= 0xD800 && r <= 0xDFFF ? 0xFFFD : r));
 }
 
+/// [s] as the name of a mixtape: cleaned, and cut between two characters when it is too long.
+String tapeTitle(String s) {
+  s = cleanText(s).trim();
+  if (s.length > maxTapeTitle) {
+    var end = 0;
+    for (final c in s.characters) {
+      if (end + c.length > maxTapeTitle) break;
+      end += c.length;
+    }
+    s = s.substring(0, end).trimRight();
+  }
+  return s.isEmpty ? 'Untitled mixtape' : s;
+}
+
 Map<String, Object?> trackToJson(Track t) => t.toJson();
 
 /// Without the path of the user's own file, which can hold the user's name. It is of no use elsewhere.
@@ -67,30 +84,11 @@ Map<String, Object?> tapeToJson(Mixtape m, [PackTrack track = trackToJson]) => {
       'title': m.title,
       'note': m.note,
       'label': m.labelColor,
-      'minutes': m.minutes,
       'created': m.createdAt.microsecondsSinceEpoch,
       'a': [...m.sideA.map(track)],
       'b': [...m.sideB.map(track)],
     };
 
-Map<String, Object?> playlistToJson(Playlist l, [PackTrack track = trackToJson]) => {
-      'id': l.id,
-      'title': l.title,
-      'created': l.createdAt.microsecondsSinceEpoch,
-      'tracks': [...l.tracks.map(track)],
-    };
-
-Playlist playlistFromJson(Object? json, Track? Function(Object?) track) {
-  final j = (json as Map).cast<String, Object?>();
-  return Playlist(
-    id: _ownId(j['id']),
-    title: cleanText(j['title']! as String),
-    createdAt: _date(j['created']),
-    tracks: List.unmodifiable({...(j['tracks']! as List).map(track).nonNulls}),
-  );
-}
-
-/// The id of a playlist or tape.
 String _ownId(Object? json) {
   final id = json! as String;
   if (id.isEmpty || id.length > _maxId) throw const FormatException('bad id');
@@ -110,9 +108,25 @@ Mixtape tapeFromJson(Object? json, Track? Function(Object?) track) {
     title: cleanText(j['title']! as String),
     note: cleanText(j['note']! as String, multiline: true),
     labelColor: j['label']! as int,
-    minutes: j['minutes']! as int,
     createdAt: _date(j['created']),
     sideA: List.unmodifiable((j['a']! as List).map(track).nonNulls),
     sideB: List.unmodifiable((j['b']! as List).map(track).nonNulls),
+  );
+}
+
+const _labels = 6;
+
+/// Earlier versions had playlists: one list of songs without label or note. [number] is its place among them, so
+/// that neighbours get different labels.
+Mixtape tapeFromPlaylist(Object? json, Track? Function(Object?) track, int number) {
+  final j = (json as Map).cast<String, Object?>();
+  final (:a, :b) = Mixtape.halves((j['tracks']! as List).map(track).nonNulls);
+  return Mixtape(
+    id: _ownId(j['id']),
+    title: tapeTitle(j['title']! as String),
+    labelColor: number % _labels,
+    createdAt: _date(j['created']),
+    sideA: a,
+    sideB: b,
   );
 }

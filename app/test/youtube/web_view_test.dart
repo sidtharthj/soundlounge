@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/device/dithered_art.dart';
-import 'package:soundlounge/youtube/player_page.dart';
-import 'package:soundlounge/youtube/web_view.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/device/dithered_art.dart';
+import 'package:phonl/youtube/player_page.dart';
+import 'package:phonl/youtube/web_view.dart';
 import 'package:webview_all/webview_all.dart';
 
 void main() {

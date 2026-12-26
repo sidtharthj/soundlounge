@@ -6,12 +6,12 @@ import 'package:audio_session/audio_session.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
-import 'package:soundlounge/audio/device_player.dart';
-import 'package:soundlounge/audio/engine.dart';
-import 'package:soundlounge/audio/just_audio_engine.dart';
-import 'package:soundlounge/audio/media_session.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
+import 'package:phonl/audio/device_player.dart';
+import 'package:phonl/audio/engine.dart';
+import 'package:phonl/audio/just_audio_engine.dart';
+import 'package:phonl/audio/media_session.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
 
 import 'fakes.dart';
 
@@ -326,45 +326,6 @@ void main() {
       expect(r.engine.loads, hasLength(1));
     });
 
-    check('starting over waits for whoever asked for it', (r) {
-      final rewound = Completer<void>();
-      var asked = 0;
-      r.player.beforeRepeat = () {
-        asked++;
-        return rewound.future;
-      };
-      r.play('ab', start: 1);
-      r.go(() => r.player.setLoop(LoopMode.all));
-      r.wait(61);
-      expect((asked, r.title, r.engine.loads.length), (1, 'b', 1));
-      r.go(() async => rewound.complete());
-      expect((r.title, r.now.status, r.engine.loads.length), ('a', PlayerStatus.playing, 2));
-      r.wait(61);
-      expect((asked, r.title), (1, 'b'), reason: 'only the start of the queue is a new start');
-    });
-
-    check('paused while waiting, the queue stands at its start', (r) {
-      final rewound = Completer<void>();
-      r.player.beforeRepeat = () => rewound.future;
-      r.play('ab', start: 1);
-      r.go(() => r.player.setLoop(LoopMode.all));
-      r.wait(61);
-      r.go(r.player.toggle);
-      r.go(() async => rewound.complete());
-      expect((r.title, r.now.status), ('a', PlayerStatus.paused));
-    });
-
-    check('something else chosen while waiting plays on', (r) {
-      final rewound = Completer<void>();
-      r.player.beforeRepeat = () => rewound.future;
-      r.play('ab', start: 1);
-      r.go(() => r.player.setLoop(LoopMode.all));
-      r.wait(61);
-      r.play('cd');
-      r.go(() async => rewound.complete());
-      expect((r.title, r.now.status), ('c', PlayerStatus.playing));
-    });
-
     check('the end of the queue is told apart from a pause', (r) {
       r.play('ab', start: 1);
       r.wait(5);
@@ -409,6 +370,222 @@ void main() {
       expect(r.now.status, PlayerStatus.playing);
       expect(r.engine.loads.last.$2.inSeconds, closeTo(8, 1));
     });
+  });
+
+  group('onward', () {
+    List<Track> some(String ids) => [for (final c in ids.split('')) track(c)];
+
+    /// Answers with [ids], and notes how it was asked.
+    List<bool> onward(Rig r, String ids, {Future<void> Function()? wait, bool always = true}) {
+      final asked = <bool>[];
+      r.player.onward = ({required around}) {
+        asked.add(around);
+        return always || around ? (tracks: some(ids), label: 'Side B', wait: wait?.call()) : null;
+      };
+      return asked;
+    }
+
+    check('the songs named play after the last one, under their own name', (r) {
+      final asked = onward(r, 'cd');
+      r.play('ab', label: 'Side A');
+      r.wait(61);
+      expect((asked.length, r.title), (0, 'b'), reason: 'only the end of the queue is asked about');
+      r.wait(60);
+      expect((asked.join(' '), r.titles.join(), r.title, r.now.sourceLabel), ('false', 'cd', 'c', 'Side B'));
+      expect((r.now.status, r.engine.heard), (PlayerStatus.playing, 'c'));
+    });
+
+    check('nothing named: around again, or an end', (r) {
+      final asked = <bool>[];
+      r.player.onward = ({required around}) {
+        asked.add(around);
+        return null;
+      };
+      r.play('ab', start: 1);
+      r.go(() => r.player.setLoop(LoopMode.all));
+      r.wait(61);
+      expect(r.title, 'a');
+      r.go(() => r.player.setLoop(LoopMode.off));
+      r.wait(121);
+      expect((r.title, r.now.ended, asked.join(' ')), ('b', true, 'true false'));
+      r.go(r.player.next);
+      expect((r.title, r.now.status, asked.last), ('a', PlayerStatus.playing, true));
+    });
+
+    check('a song on repeat is not over', (r) {
+      final asked = onward(r, 'cd');
+      r.play('a');
+      r.go(() => r.player.setLoop(LoopMode.one));
+      r.wait(125);
+      expect((asked.length, r.title), (0, 'a'));
+      r.go(r.player.next);
+      expect((asked.join(' '), r.title), ('true', 'c'));
+    });
+
+    check('next on the last song asks too, also when paused', (r) {
+      final asked = onward(r, 'cd');
+      r.play('ab');
+      r.go(r.player.next);
+      expect((asked.length, r.title), (0, 'b'));
+      r.go(r.player.toggle);
+      r.go(r.player.next);
+      expect((asked.join(' '), r.title, r.now.status), ('true', 'c', PlayerStatus.playing));
+    });
+
+    check('the wait is silent, and then it plays', (r) {
+      final turned = Completer<void>();
+      onward(r, 'cd', wait: () => turned.future);
+      r.play('a');
+      r.wait(63);
+      expect((r.title, r.now.status, r.now.ended, r.engine.heard), ('a', PlayerStatus.loading, false, null));
+      expect(r.engine.loads, hasLength(1));
+      r.go(() async => turned.complete());
+      expect((r.title, r.now.status, r.engine.heard), ('c', PlayerStatus.playing, 'c'));
+    });
+
+    check('paused while waiting, the new queue stands at its start', (r) {
+      final turned = Completer<void>();
+      onward(r, 'cd', wait: () => turned.future);
+      r.play('a');
+      r.wait(61);
+      r.go(r.player.toggle);
+      r.go(() async => turned.complete());
+      expect((r.title, r.titles.join(), r.now.status, r.at), ('c', 'cd', PlayerStatus.paused, 0));
+      r.go(r.player.toggle);
+      expect(r.engine.heard, 'c');
+    });
+
+    check('the sleep timer counts while waiting too', (r) {
+      onward(r, 'cd', wait: () => Future.delayed(const Duration(seconds: 2)));
+      r.play('a');
+      r.player.setSleepTimer(const Duration(seconds: 61));
+      r.wait(70);
+      expect((r.title, r.now.status, r.engine.heard), ('c', PlayerStatus.paused, null));
+    });
+
+    check('something else chosen while waiting plays on', (r) {
+      final turned = Completer<void>();
+      onward(r, 'cd', wait: () => turned.future);
+      r.play('ab', start: 1);
+      r.wait(61);
+      r.play('xy');
+      r.go(() async => turned.complete());
+      r.wait(15);
+      expect((r.title, r.now.status, r.titles.join()), ('x', PlayerStatus.playing, 'xy'));
+    });
+
+    check('next does not wait, and previous stays', (r) {
+      onward(r, 'cd', wait: () => Completer<void>().future);
+      r.play('ab', start: 1);
+      r.wait(61);
+      r.go(r.player.previous);
+      expect((r.title, r.now.status, r.at), ('b', PlayerStatus.playing, 0));
+      r.wait(61);
+      r.go(r.player.next);
+      expect((r.title, r.now.status), ('c', PlayerStatus.playing));
+      r.wait(20);
+      expect((r.title, r.at), ('c', 20));
+    });
+
+    check('a wait that fails or never ends does not hold up the music', (r) {
+      onward(r, 'c', wait: () => Future.error(Exception('stuck')));
+      r.play('a');
+      r.wait(61);
+      expect((r.title, r.now.status), ('c', PlayerStatus.playing));
+      onward(r, 'd', wait: () => Completer<void>().future);
+      r.wait(75);
+      expect((r.title, r.now.status), ('d', PlayerStatus.playing));
+    });
+
+    check('a song queued while waiting is not lost', (r) {
+      final turned = Completer<void>();
+      onward(r, 'cd', wait: () => turned.future);
+      r.play('ab', start: 1);
+      r.wait(61);
+      r.go(() => r.player.addToQueue(track('x')));
+      r.go(() async => turned.complete());
+      expect((r.title, r.titles.join()), ('c', 'cdx'));
+    });
+
+    check('with shuffle on the new songs are mixed as well, from any of them on', (r) {
+      const ids = 'cdefghij';
+      onward(r, ids);
+      r.play('ab');
+      r.go(() => r.player.setShuffle(true));
+      final firsts = <String?>{};
+      for (var i = 0; i < 12; i++) {
+        r.go(() => r.player.jumpTo(r.now.queue.length - 1));
+        r.wait(61);
+        expect((r.now.index, (r.titles.toList()..sort()).join(), r.now.shuffle), (0, ids, true));
+        firsts.add(r.title);
+      }
+      expect(firsts.length, greaterThan(2));
+      r.go(() => r.player.setShuffle(false));
+      expect(r.titles.join(), ids);
+    });
+
+    check('one missing song is passed over across the change, two are not', (r) {
+      onward(r, 'cd');
+      r.library.gone.add('file:b');
+      r.play('ab');
+      r.wait(61);
+      expect((r.title, r.now.status), ('c', PlayerStatus.playing));
+      r.library.gone.add('file:c');
+      r.play('ab');
+      r.wait(61);
+      expect((r.title, r.now.status), ('c', PlayerStatus.failed));
+    });
+
+    check('two sides of missing songs do not go round for ever', (r) {
+      var asked = 0;
+      r.player.onward = ({required around}) {
+        asked++;
+        return (tracks: some(asked.isOdd ? 'c' : 'a'), label: null, wait: Future.delayed(const Duration(seconds: 1)));
+      };
+      r.play('a');
+      r.go(() => r.player.setLoop(LoopMode.all));
+      r.library.gone.addAll({'file:a', 'file:c'});
+      r.wait(300);
+      expect((asked, r.now.status), (2, PlayerStatus.failed));
+      r.go(r.player.next);
+      r.wait(300);
+      expect((asked, r.now.status), (4, PlayerStatus.failed));
+    });
+
+    check('the same with songs another player plays', (r) {
+      var asked = 0;
+      r.player.onward = ({required around}) {
+        asked++;
+        return (tracks: [track('youtube:${asked.isOdd ? 'w' : 'v'}')], label: null, wait: null);
+      };
+      // Only the first one ever moves along.
+      r.engine.onLoad = (_) {
+        r.engine.stalled = r.engine.loads.length > 1;
+        return const Duration(seconds: 60);
+      };
+      r.go(() => r.player.playAll([track('youtube:v')]));
+      r.go(() => r.player.setLoop(LoopMode.all));
+      r.wait(61);
+      expect((r.title, asked), ('youtube:w', 1));
+      for (var i = 0; i < 5; i++) {
+        r.engine.fail(gone);
+        r.settle();
+      }
+      expect((asked, r.now.status), (2, PlayerStatus.failed));
+    });
+
+    test('the new queue is the one that comes back after a restart', () => fakeAsync((time) {
+          final library = FakeLibrary(), first = Rig(time, library: library);
+          onward(first, 'cd');
+          first.play('ab', start: 1, label: 'Side A');
+          first.wait(75);
+          // No dispose: the system may simply end the app.
+          final again = Rig(time, library: library);
+          expect((again.titles.join(), again.title, again.now.sourceLabel), ('cd', 'c', 'Side B'));
+          expect(again.at, inInclusiveRange(9, 15));
+          first.go(first.player.dispose);
+          again.go(again.player.dispose);
+        }));
   });
 
   group('local files', () {
@@ -612,6 +789,18 @@ void main() {
       expect(r.title, 'b');
     });
 
+    check('what comes after the queue starts by itself', (r) {
+      r.player.onward = ({required around}) => (tracks: [track('c')], label: 'Side B', wait: null);
+      r.play('a');
+      see(AppLifecycleState.paused);
+      final statuses = <PlayerStatus>{};
+      void note() => statuses.add(r.now.status);
+      r.player.state.addListener(note);
+      r.wait(65);
+      r.player.state.removeListener(note);
+      expect((r.title, r.engine.heard), ('c', 'c'));
+      expect(statuses, isNot(contains(PlayerStatus.paused)), reason: 'or Android would let the app sleep');
+    });
   });
 
   group('history', () {

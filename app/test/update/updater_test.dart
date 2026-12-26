@@ -9,10 +9,10 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/screens/settings.dart';
-import 'package:soundlounge/screens/update.dart';
-import 'package:soundlounge/update/updater.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/screens/settings.dart';
+import 'package:phonl/screens/update.dart';
+import 'package:phonl/update/updater.dart';
 
 import '../ui/fakes.dart';
 import '../ui/support.dart';
@@ -32,15 +32,15 @@ class FakeInstaller implements Installer {
 }
 
 const program = 'the new program';
-const place = 'https://github.com/sidtharthj/soundlounge/releases/download/v2.6.0/SoundLounge-2.6.0-windows-setup.exe';
+const place = 'https://github.com/sidtharthj/PhonL/releases/download/v2.6.0/PhonL-2.6.0-windows-setup.exe';
 
-Map<String, Object?> release({String tag = 'v2.6.0', String file = place, String? sum, int? size, String name = 'SoundLounge-2.6.0-windows-setup.exe'}) => {
+Map<String, Object?> release({String tag = 'v2.6.0', String file = place, String? sum, int? size, String name = 'PhonL-2.6.0-windows-setup.exe'}) => {
       'tag_name': tag,
       'draft': false,
       'prerelease': false,
       'body': '**Louder.** See [this](https://x.y).\r\n\r\n\r\n\r\n## Also\n- `quieter`',
       'assets': [
-        {'name': 'SoundLounge-2.6.0-android.apk', 'size': 1, 'browser_download_url': 'https://github.com/a', 'digest': 'sha256:00'},
+        {'name': 'PhonL-2.6.0-android.apk', 'size': 1, 'browser_download_url': 'https://github.com/a', 'digest': 'sha256:00'},
         {
           'name': name,
           'size': size ?? program.length,
@@ -96,14 +96,14 @@ void main() {
     expect(u.state.value.step, UpdateStep.ready);
     await u.install();
     expect(installer.given, [program]);
-    expect(asked, [Uri.parse('https://api.github.com/repos/sidtharthj/soundlounge/releases/latest'), Uri.parse(place)]);
+    expect(asked, [Uri.parse('https://api.github.com/repos/sidtharthj/PhonL/releases/latest'), Uri.parse(place)]);
   });
 
   test('the same or an older version is no update, nor one without a file for this system', () async {
     for (final u in [
       updater(release(), own: '2.6.0'),
       updater(release(), own: '3.0.0'),
-      updater(release(name: 'SoundLounge-2.6.0-macos.dmg')),
+      updater(release(name: 'PhonL-2.6.0-macos.dmg')),
       updater(release()..['prerelease'] = true),
     ]) {
       await u.look();
@@ -114,7 +114,7 @@ void main() {
 
   test('files from anywhere else, or that cannot be checked, are refused', () async {
     for (final r in [
-      release(file: 'https://example.com/sidtharthj/soundlounge/releases/download/v2.6.0/x-windows-setup.exe'),
+      release(file: 'https://example.com/sidtharthj/PhonL/releases/download/v2.6.0/x-windows-setup.exe'),
       release(file: place.replaceFirst('https', 'http')),
       release(file: place.replaceFirst('sidtharthj', 'somebody')),
       release(file: place.replaceFirst('releases/download', '../other/releases/download')),

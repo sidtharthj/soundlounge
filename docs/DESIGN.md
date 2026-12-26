@@ -14,13 +14,18 @@ If a screenshot reads as "retro game" before "music player", it is wrong.
 - Wheel: brushed-metal ring with fine radial lines and a visible index notch that rotates with the finger.
   Centre button is the accent. Ring carries four printed controls: top MENU, left previous, right next, bottom play/pause.
 
+## Logo
+A slender player standing upright, 0.6 times as wide as high: steel rim, blue front, P and L in Pixelify Sans on the screen above a
+small level meter, metal wheel, orange button. Alone on Windows, on a cream plate on Android and the Mac. Up to 32 px it has fewer and
+larger parts; at 16 px the letters are set dot by dot. Drawn by `app/assets/icon/make_icon.py`, no artwork of anybody else.
+
 ## Skins (shell / shell shadow / wheel / accent / screen bg / screen ink)
 - Field Blue (default): #3D5A94 / #2A4172 / #C9CDD3 / #F0672A / #D9DECB / #1E2A25
 - Putty:   #CFC8B8 / #A9A18F / #EFECE4 / #C23B2E / #D6DCC8 / #23291F
 - Tomato:  #C8412F / #962C1F / #E6DED0 / #F2B632 / #E3DDC8 / #2B1E1A
 - Night:   #2A2D33 / #1B1D22 / #4A4E57 / #E8794A / #20261F / #C5D3AE  (light ink on dark screen)
-- Black and silver: #1A1B1E / #0C0D0F / #34373C / #C9CED5 / #14171A / #D9DEE3
-- Blue and white:   #1F5DB8 / #153F82 / #F2F4F7 / #FFFFFF / #123056 / #F1F6FC
+- Tuxedo: #1A1B1E / #0C0D0F / #34373C / #C9CED5 / #14171A / #D9DEE3
+- Sailor: #1F5DB8 / #153F82 / #F2F4F7 / #FFFFFF / #123056 / #F1F6FC
 The screen uses exactly four tones derived by mixing bg and ink at 0, 33, 66 and 100%. The accent may appear on
 screen ONLY for the playing marker and record/tape state. Text is always 100% ink, or 66%+ if contrast is >= 4.5:1.
 
@@ -36,7 +41,7 @@ screen ONLY for the playing marker and record/tape state. Text is always 100% in
 - Status strip: screen title left; playing glyph and time right. Rows are full width, 44px or taller; selected row inverts
   (ink background, bg text), and sub-menus show a chevron.
 - Now playing: dot-art cover, title (marquee if long), artist, progress as a stepped bar with elapsed / remaining.
-- Mixtape: a drawn cassette with name and minutes on a label in the tape's color, the two reels sized by tape used.
+- Mixtape: a drawn cassette with its name on a label in the tape's color, the two reels sized by how much of the side has played.
 - A playing tape is seen in the deck: a dark well behind glass, a lamp that is lit while it runs. It goes in from above in steps,
   is lifted out and turned for the other side, and its reels run backwards while it rewinds. Each move takes 1.5 to 2.5 s.
 - Back: an arrow in the title strip and the last row of every list. Only the user goes back; a choice never closes its page.
@@ -62,7 +67,7 @@ page, same song: switching never stops the music and never loses the place. It a
 - One physical object fills the whole screen: a wide receiver front in the skin's shell colour, brushed trim in the
   wheel colour, light from the top left, screws, engraved labels, fabric or slotted speaker grilles at the sides.
   No glass, no glow, no neon, no wheel, and not a scaled-up iPod. The pixel type stays on the displays only.
-- Main display, the largest part: the browsing pages (home, search, playlists, tapes, settings) in the four screen tones.
+- Main display, the largest part: the browsing pages (home, search, mixtapes, settings) in the four screen tones.
 - Station display, above it in a frame of its own: title and artist large, times, shuffle, repeat, sleep, and a radio tuning scale whose needle is the
   place in the song. Always light print on dark glass, so that it is the first thing one sees. The needle can be dragged to seek.
 - Picture (YouTube, cover or cassette): ALWAYS top right, at the top of the right-hand screen, about a fifth to a quarter of the width and never

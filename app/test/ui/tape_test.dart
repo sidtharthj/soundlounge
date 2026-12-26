@@ -5,21 +5,71 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/device/cassette.dart';
-import 'package:soundlounge/device/pixel.dart';
-import 'package:soundlounge/device/skin.dart';
-import 'package:soundlounge/device/wheel_list.dart';
-import 'package:soundlounge/screens/deck.dart';
-import 'package:soundlounge/screens/deck_view.dart';
-import 'package:soundlounge/screens/mixtapes.dart';
-import 'package:soundlounge/screens/settings.dart';
+import 'package:phonl/audio/device_player.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/device/cassette.dart';
+import 'package:phonl/device/pixel.dart';
+import 'package:phonl/device/skin.dart';
+import 'package:phonl/device/wheel_list.dart';
+import 'package:phonl/device/dithered_art.dart';
+import 'package:phonl/device/feedback.dart';
+import 'package:phonl/screens/app.dart';
+import 'package:phonl/screens/deck.dart';
+import 'package:phonl/screens/deck_view.dart';
+import 'package:phonl/screens/mixtapes.dart';
+import 'package:phonl/screens/settings.dart';
 
+import '../audio/fakes.dart' show FakeEngine, FakeFocus;
 import '../youtube/fake_stage.dart';
 import 'fakes.dart';
 import 'shots_test.dart' show screens, sideTitle;
 import 'support.dart';
+
+/// The deck with the real player, whose songs all last a minute. Nothing is drawn.
+class Playback {
+  Playback(this.t, {FakeLibrary? library}) : library = library ?? (Rig()..fill()).library {
+    player = DevicePlayer(library: this.library, engine: engine, focus: FakeFocus());
+    app = App(
+        library: this.library,
+        music: FakeMusic(),
+        player: player,
+        system: FakeSystem(),
+        art: ArtStore(load: (_) async => throw UnimplementedError()),
+        feedback: NoFeedback());
+  }
+  final WidgetTester t;
+  final FakeLibrary library;
+  final engine = FakeEngine();
+  late final DevicePlayer player;
+  late final App app;
+
+  PlayerSnapshot get now => player.state.value;
+  DeckMove? get move => app.deck.motion.value?.move;
+
+  /// Which tape and side the deck says is in it, and the song.
+  (String?, TapeSide?, int) get at => (app.deck.loaded?.tape.id, app.deck.loaded?.side, now.index);
+
+  Future<void> wait(num seconds) async {
+    for (var ms = 0; ms < seconds * 1000; ms += 250) {
+      await t.pump(const Duration(milliseconds: 250));
+    }
+  }
+
+  Future<void> close() async {
+    app.dispose();
+    await player.dispose();
+  }
+}
+
+/// Like the system, passes through every state in between.
+void see(WidgetTester t, AppLifecycleState to) {
+  const order = [AppLifecycleState.resumed, AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused];
+  while (t.binding.lifecycleState != to) {
+    final at = order.indexOf(t.binding.lifecycleState ?? AppLifecycleState.resumed);
+    t.binding.handleAppLifecycleStateChanged(order[at + (order.indexOf(to) - at).sign]);
+  }
+}
 
 void main() {
   setUpAll(loadFonts);
@@ -38,7 +88,7 @@ void main() {
     await show(t, r);
     openTape(r.app, 'a');
     await settle(t);
-    await t.tap(find.text('Play side A'));
+    await t.tap(find.text('Play').first);
     await wait(t, 500);
     expect(title(r), 'Rainy bus rides', reason: 'the strip names the tape');
     expect(find.text('Putting in side A'), findsOneWidget);
@@ -60,8 +110,7 @@ void main() {
     // The page of the tape turned over along with it.
     r.app.input.menu();
     await settle(t);
-    expect(find.text('Swap to side A'), findsOneWidget);
-    expect(find.text(m.sideB.first.title), findsWidgets);
+    expect(find.text('Side B, song 1 of 2'), findsOneWidget);
     await wait(t, 2000);
   });
 
@@ -83,25 +132,293 @@ void main() {
     expect((r.player.state.value.index, r.player.state.value.status), (0, PlayerStatus.playing));
   });
 
-  testWidgets('with repeat on the player waits for the tape to rewind', (t) async {
+  group('a mixtape plays like a playlist', () {
+    void deck(String name, Future<void> Function(Playback p, Mixtape m) body, {FakeLibrary Function()? library}) {
+      testWidgets(name, (t) async {
+        addTearDown(() => see(t, AppLifecycleState.resumed));
+        final p = Playback(t, library: library?.call());
+        await body(p, p.library.mixtapes.first);
+        await p.close();
+      });
+    }
+
+    deck('from the first song of side A to the last of side B', (p, m) async {
+      p.app.playTape(m, TapeSide.a);
+      await p.wait(2);
+      expect(p.at, ('a', TapeSide.a, 0));
+      expect(p.now.queue, m.sideA);
+      await p.wait(4 * 60.5 - 1.5);
+      expect((p.move, p.app.deck.loaded!.side, p.now.status), (DeckMove.turn, TapeSide.b, PlayerStatus.loading));
+      expect(p.engine.heard, isNull, reason: 'silent while it is being turned');
+      await p.wait(3);
+      expect((p.move, p.at, p.now.status), (null, ('a', TapeSide.b, 0), PlayerStatus.playing));
+      expect(p.now.sourceLabel, 'Rainy bus rides, side B');
+      await p.wait(122);
+      expect((p.at, p.now.ended, p.app.deck.ended, p.app.deck.wound), (('a', TapeSide.b, 1), true, true, 1.0));
+      expect([for (final a in deckActions(p.app)) a.label], ['Rewind side B', 'Swap to side A']);
+      unawaited(p.player.toggle());
+      await p.wait(0.5);
+      expect(p.move, DeckMove.turn);
+      await p.wait(3);
+      expect((p.at, p.now.status), (('a', TapeSide.a, 0), PlayerStatus.playing), reason: 'play starts the mixtape over');
+    });
+
+    deck('changed while it plays, it plays as it is now', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 1);
+      await p.wait(2);
+      final [a, b, c, d] = m.sideA;
+      final fresh = songs.firstWhere((t) => !m.songs.contains(t));
+      await p.library.saveMixtape(m.copyWith(sideA: [a, b, c, fresh], sideB: [...m.sideB, d]));
+      expect(p.now.queue, [a, b, c, fresh]);
+      expect(p.now.current, b);
+      await p.library.saveMixtape(p.library.mixtape(m.id)!.copyWith(note: 'Hello'));
+      expect(p.now.queue, [a, b, c, fresh]);
+      await p.wait(3 * 60.5 + 2);
+      expect(p.at, ('a', TapeSide.b, 0));
+      expect(p.now.queue, [...m.sideB, d]);
+    });
+
+    deck('with repeat on it is turned back to side A', (p, m) async {
+      p.app.playTape(m, TapeSide.b, 1);
+      await p.wait(2);
+      await p.player.setLoop(LoopMode.all);
+      await p.wait(61);
+      expect((p.move, p.app.deck.loaded!.side), (DeckMove.turn, TapeSide.a));
+      await p.wait(3);
+      expect((p.at, p.now.status), (('a', TapeSide.a, 0), PlayerStatus.playing));
+    });
+
+    deck('with nothing on the back it rewinds when repeated, and ends otherwise', (p, _) async {
+      final m = p.library.mixtapes[2];
+      p.app.playTape(m, TapeSide.a, 1);
+      await p.wait(2);
+      await p.player.setLoop(LoopMode.all);
+      await p.wait(61);
+      expect((p.move, p.app.deck.loaded!.side), (DeckMove.rewind, TapeSide.a));
+      await p.wait(3);
+      expect((p.at, p.now.status), (('c', TapeSide.a, 0), PlayerStatus.playing));
+      await p.player.setLoop(LoopMode.off);
+      await p.wait(122);
+      expect((p.at, p.now.ended, p.move), (('c', TapeSide.a, 1), true, null));
+      unawaited(p.player.next());
+      await p.wait(3);
+      expect((p.at, p.now.status), (('c', TapeSide.a, 0), PlayerStatus.playing));
+    });
+
+    deck('next on the last song goes on to the other side, whichever it is', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(4);
+      p.app.input.next();
+      await p.wait(0.5);
+      expect(p.move, DeckMove.turn);
+      await p.wait(2);
+      expect(p.at, ('a', TapeSide.b, 0));
+      p.app.input.next();
+      expect((p.move, p.now.index), (null, 1));
+      p.app.input.next();
+      await p.wait(2.5);
+      expect((p.at, p.now.status), (('a', TapeSide.a, 0), PlayerStatus.playing));
+    });
+
+    deck('paused while it is being turned, it stands at the start of the other side', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(62.5);
+      expect(p.move, DeckMove.turn);
+      await p.player.pause();
+      await p.wait(3);
+      expect((p.at, p.now.status, p.move), (('a', TapeSide.b, 0), PlayerStatus.paused, null));
+      expect(p.app.deck.wound, 0);
+    });
+
+    deck('something else chosen while it is being turned wins', (p, m) async {
+      for (final choose in [
+        () => p.app.play(songs, 5, label: 'Liked songs'),
+        () => p.app.playTape(p.library.mixtapes[2], TapeSide.a, 1),
+      ]) {
+        p.app.playTape(m, TapeSide.a, 3);
+        await p.wait(62.5);
+        expect(p.move, DeckMove.turn);
+        choose();
+        final now = p.now.sourceLabel;
+        await p.wait(5);
+        expect((p.now.status, p.move), (PlayerStatus.playing, null));
+        expect(p.now.sourceLabel, now == 'Liked songs' ? now : 'Long drive north, side A');
+        await p.player.pause();
+      }
+    });
+
+    deck('out of sight the other side starts at once', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(3);
+      see(p.t, AppLifecycleState.paused);
+      final moves = <DeckMotion?>[];
+      p.app.deck.motion.addListener(() => moves.add(p.app.deck.motion.value));
+      await p.wait(59.5);
+      expect((p.at, p.now.status, moves.length), (('a', TapeSide.b, 0), PlayerStatus.playing, 0));
+    });
+
+    deck('out of sight in the middle of a move, it is over', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(62.25);
+      expect(p.move, DeckMove.turn);
+      see(p.t, AppLifecycleState.paused);
+      await p.t.pump();
+      expect((p.move, p.at, p.now.status), (null, ('a', TapeSide.b, 0), PlayerStatus.playing));
+    });
+
+    deck('shuffled, each side is mixed and the tape still runs forward', (p, _) async {
+      final m = Mixtape(id: 'long', title: 'Long', createdAt: DateTime(2026), sideA: songs.sublist(0, 6), sideB: songs.sublist(4));
+      p.library.mixtapes = [m];
+      p.app.shuffleTape(m);
+      await p.wait(2);
+      var was = 0.0;
+      for (final side in [m.sideA, m.sideB]) {
+        expect((p.now.shuffle, p.now.index), (true, 0));
+        expect(p.now.queue, unorderedEquals(side));
+        was = 0;
+        for (var i = 0; i < side.length * 60 - 4; i += 4) {
+          await p.wait(4);
+          expect(p.app.deck.wound, greaterThan(was));
+          was = p.app.deck.wound;
+        }
+        expect(was, greaterThan(0.9));
+        expect(deckLine(p.app), endsWith('song ${side.length} of ${side.length}'));
+        await p.wait(9);
+      }
+      expect(p.now.ended, isTrue);
+      p.app.playTape(m, TapeSide.a);
+      await p.wait(3);
+      expect((p.now.shuffle, p.now.index), (false, 0));
+      expect(p.now.queue, m.sideA);
+    });
+
+    deck('a song queued in between is played, and the tape goes on after it', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(3);
+      await p.player.addToQueue(songs[6]);
+      final before = p.app.deck.wound;
+      await p.wait(61);
+      expect((p.now.current, p.at.$1, p.at.$2), (songs[6], 'a', TapeSide.a));
+      expect(p.app.deck.wound, greaterThan(before));
+      await p.wait(63);
+      expect(p.at, ('a', TapeSide.b, 0));
+      expect(p.now.queue, m.sideB);
+    });
+
+    deck('songs that cannot play do not send it round for ever', (p, m) async {
+      p.engine.onLoad = (_) => const AppFailure(FailureKind.unavailable, 'Gone.');
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(3);
+      await p.player.setLoop(LoopMode.all);
+      for (var i = 0; i < 2; i++) {
+        p.app.input.next();
+        await p.wait(20);
+        expect((p.now.status, p.move), (PlayerStatus.failed, null));
+      }
+      expect(p.engine.loads.length, lessThan(6));
+    });
+
+    deck('of two with the same name the one that was put in is meant, also after a restart', (p, m) async {
+      final twin = Mixtape(id: 'twin', title: m.title, createdAt: DateTime(2026), sideA: m.sideA, sideB: [songs[2]]);
+      p.library.mixtapes = [m, twin];
+      p.app.playTape(twin, TapeSide.a, 3);
+      await p.wait(3);
+      expect(p.at, ('twin', TapeSide.a, 3));
+      final again = Playback(p.t, library: p.library);
+      expect(again.at, ('twin', TapeSide.a, 3));
+      await again.player.play();
+      await p.wait(63);
+      expect((again.at, again.now.current), (('twin', TapeSide.b, 0), songs[2]));
+      await again.close();
+      // Without the note the name has to do.
+      p.library.settings.remove('playerTape');
+      final last = Playback(p.t, library: p.library);
+      expect(last.at.$1, 'twin', reason: 'the only one with that song');
+      await last.close();
+    });
+
+    deck('renamed or deleted while it plays', (p, m) async {
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(3);
+      await p.library.saveMixtape(m.copyWith(title: 'Other'));
+      expect(p.at.$1, 'a');
+      await p.wait(62);
+      expect((p.at, p.now.sourceLabel), (('a', TapeSide.b, 0), 'Other, side B'));
+      await p.library.deleteMixtape('a');
+      expect(p.at.$1, isNull);
+      await p.wait(125);
+      expect((p.now.ended, p.move), (true, null));
+    });
+
+    deck('a very long side goes on after a restart, to its end', (p, _) async {
+      final many = [for (var i = 0; i < 700; i++) song(1000 + i, 'Song $i', 'Someone', 200)];
+      final m = Mixtape(id: 'many', title: 'Many', createdAt: DateTime(2026), sideA: many, sideB: [songs[0]]);
+      p.library.mixtapes = [m];
+      p.app.playTape(m, TapeSide.a, 60);
+      await p.wait(3);
+      await p.player.pause();
+      final again = Playback(p.t, library: p.library);
+      expect((again.now.queue.length, again.now.current), (500, many[60]));
+      await again.player.jumpTo(499);
+      await p.wait(62);
+      expect((again.now.current, again.at.$2), (many[510], TapeSide.a));
+      await again.player.jumpTo(again.now.queue.length - 1);
+      await p.wait(64);
+      expect(again.at, ('many', TapeSide.b, 0));
+      await again.close();
+    });
+
+    deck('reduced motion: the other side is there at once', (p, m) async {
+      p.t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(p.t.platformDispatcher.clearAllTestValues);
+      p.app.playTape(m, TapeSide.a, 3);
+      await p.wait(61);
+      expect((p.at, p.now.status), (('a', TapeSide.b, 0), PlayerStatus.playing));
+    });
+  });
+
+  testWidgets('songs of unknown length wind the tape and are seen on the strip', (t) async {
     final r = Rig()..fill();
-    final m = r.library.mixtapes.first;
+    final files = [for (var i = 0; i < 4; i++) song(200 + i, 'Own song $i', 'Me', i == 2 ? 100 : 0, source: 'file')];
+    for (final side in [files, files.sublist(0, 2)]) {
+      final m = Mixtape(id: 'f', title: 'Own', createdAt: DateTime(2026), sideA: side);
+      r.library.mixtapes = [m];
+      var was = -1.0;
+      for (var i = 0; i < side.length; i++) {
+        r.player.put(queue: side, index: i, status: PlayerStatus.playing, label: sideTitle(m));
+        for (final s in [0, 30]) {
+          r.player.position.value = Duration(seconds: s);
+          expect(r.app.deck.wound, greaterThan(was));
+          was = r.app.deck.wound;
+        }
+      }
+      expect(was, lessThanOrEqualTo(1));
+    }
+    r.app.openNowPlaying();
+    r.player.put(queue: files, index: 1, status: PlayerStatus.playing, label: sideTitle(r.library.mixtapes.first));
     await show(t, r);
-    expect(r.player.beforeRepeat!(), isNull, reason: 'no tape, no waiting');
-    r.player.put(queue: m.sideA, index: 3, status: PlayerStatus.playing, label: sideTitle(m), loop: LoopMode.all);
-    var done = false;
-    unawaited(r.player.beforeRepeat!()!.then((_) => done = true));
-    await wait(t, 200);
-    expect((done, r.app.deck.motion.value!.move), (false, DeckMove.rewind));
-    await wait(t, 2500);
-    expect((done, r.app.deck.motion.value), (true, null));
-    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
-      t.binding.handleAppLifecycleStateChanged(s);
-    }
-    expect(r.player.beforeRepeat!(), isNull, reason: 'out of sight it starts over at once');
-    for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
-      t.binding.handleAppLifecycleStateChanged(s);
-    }
+    expect(t.widget<TapeStrip>(find.byType(TapeStrip)).songs, everyElement(const Duration(seconds: 100)));
+    await shoot(t, 'deck_unknown');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a side of a thousand songs, mixed', (t) async {
+    final r = Rig()..fill();
+    final many = [for (var i = 0; i < 1000; i++) song(1000 + i, 'Song $i', 'Someone', 150 + i % 90)];
+    final m = Mixtape(id: 'm', title: 'A thousand songs', labelColor: 2, createdAt: DateTime(2026), sideA: many, sideB: many);
+    r.library.mixtapes = [m];
+    r.player.put(queue: many.reversed.toList(), index: 640, status: PlayerStatus.playing, label: sideTitle(m), shuffle: true, loop: LoopMode.all);
+    r.app.openNowPlaying();
+    await show(t, r);
+    expect(r.app.deck.wound, closeTo(0.64, 0.01));
+    expect(find.bySemanticsLabel('Shuffle on'), findsOneWidget);
+    await shoot(t, 'deck_long');
+    r.app.input.hold();
+    await settle(t);
+    final rows = {for (final w in list(t).widget.rows) w.label: w};
+    expect((rows['Shuffle']!.detail, rows['Repeat']!.detail), ('On', 'Both sides'));
+    rows['Shuffle']!.onSelect!();
+    expect(r.player.state.value.shuffle, isFalse);
   });
 
   testWidgets('something else chosen while the tape goes in wins', (t) async {
@@ -131,7 +448,7 @@ void main() {
     await show(t, r);
     openTape(r.app, 'a');
     await settle(t);
-    await t.tap(find.text('Play side A'));
+    await t.tap(find.text('Play').first);
     await wait(t, 2000);
     expect(r.app.deck.loaded, isNotNull);
     final skin = SkinScope.of(t.element(find.byType(DeckView)));

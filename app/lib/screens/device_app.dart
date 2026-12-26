@@ -72,7 +72,7 @@ class _Frame extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => WidgetsApp(
-        title: 'SoundLounge',
+        title: 'PhonL',
         color: Skin.all.first.shell,
         debugShowCheckedModeBanner: false,
         // The keys belong to the wheel, not to moving focus around.
@@ -116,7 +116,7 @@ class StartScreen extends StatefulWidget {
 
 class _StartScreenState extends State<StartScreen> {
   final _player = _SilentPlayer();
-  late final DeviceNav _nav = DeviceNav('SoundLounge', (_) => _page());
+  late final DeviceNav _nav = DeviceNav('PhonL', (_) => _page());
   late final WheelInput _input =
       WheelInput(nav: _nav, player: _player, feedback: NoFeedback(), openSearch: () {});
 
@@ -128,7 +128,7 @@ class _StartScreenState extends State<StartScreen> {
     return WheelList(
       header: MessagePanel(
         glyph: Glyph.warn,
-        title: 'SoundLounge could not start',
+        title: 'PhonL could not start',
         text: e is AppFailure
             ? e.message
             : 'Your music data could not be opened. Check that the device has free space, then try again. Nothing was deleted.',

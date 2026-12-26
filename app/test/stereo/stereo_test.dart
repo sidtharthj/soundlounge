@@ -10,24 +10,24 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
-import 'package:soundlounge/device/click_wheel.dart';
-import 'package:soundlounge/device/device_nav.dart';
-import 'package:soundlounge/device/device_shell.dart';
-import 'package:soundlounge/device/dithered_art.dart';
-import 'package:soundlounge/device/cassette.dart';
-import 'package:soundlounge/device/wheel_list.dart';
-import 'package:soundlounge/screens/home.dart';
-import 'package:soundlounge/screens/tracks.dart';
-import 'package:soundlounge/stereo/front_key.dart';
-import 'package:soundlounge/stereo/knob.dart';
-import 'package:soundlounge/stereo/side_displays.dart';
-import 'package:soundlounge/stereo/station.dart';
-import 'package:soundlounge/stereo/stereo.dart';
-import 'package:soundlounge/stereo/stereo_layout.dart';
-import 'package:soundlounge/youtube/stage_layout.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/desktop/desktop_window.dart';
+import 'package:phonl/device/click_wheel.dart';
+import 'package:phonl/device/device_nav.dart';
+import 'package:phonl/device/device_shell.dart';
+import 'package:phonl/device/dithered_art.dart';
+import 'package:phonl/device/cassette.dart';
+import 'package:phonl/device/wheel_list.dart';
+import 'package:phonl/screens/home.dart';
+import 'package:phonl/screens/tracks.dart';
+import 'package:phonl/stereo/front_key.dart';
+import 'package:phonl/stereo/knob.dart';
+import 'package:phonl/stereo/side_displays.dart';
+import 'package:phonl/stereo/station.dart';
+import 'package:phonl/stereo/stereo.dart';
+import 'package:phonl/stereo/stereo_layout.dart';
+import 'package:phonl/youtube/stage_layout.dart';
 
 import '../ui/fakes.dart';
 import '../ui/shots_test.dart' show screens, youTubeSongs, sideTitle;
@@ -369,8 +369,8 @@ void main() {
     testWidgets('tuning: turn to move, press to select, hold for options', (t) async {
       final r = rig();
       await showBig(t, r);
-      await turn(t, tuning, 5 * 15.1);
-      expect(row(t), 5);
+      await turn(t, tuning, 4 * 15.1);
+      expect(row(t), 4);
       await t.tapAt(t.getCenter(tuning));
       await settle(t);
       expect(title(r), 'Liked songs');
@@ -464,7 +464,7 @@ void main() {
     final r = rig();
     await showBig(t, r);
     final entries = homeEntries(r.app);
-    expect(entries.length, 9);
+    expect(entries.length, 8);
     for (final e in entries) {
       await t.tap(key(e.title));
       await settle(t);
@@ -473,13 +473,13 @@ void main() {
       expect(t.takeException(), isNull);
     }
     // From deep inside, the key of a page leads back to it, and Back from there goes home.
-    await t.tap(key('Playlists'));
+    await t.tap(key('Mixtapes'));
     await settle(t);
-    await t.tap(find.text('Slow Sundays'));
+    await t.tap(find.text('Kitchen, late'));
     await settle(t);
-    await t.tap(key('Playlists'));
+    await t.tap(key('Mixtapes'));
     await settle(t);
-    expect((r.app.nav.top.name, r.app.nav.pages.length), ('Playlists', 2));
+    expect((r.app.nav.top.name, r.app.nav.pages.length), ('Mixtapes', 2));
     await t.tap(key('Settings'));
     await settle(t);
     expect(r.app.nav.pages.length, 2);
@@ -612,6 +612,41 @@ void main() {
     await t.tap(there('Up next'));
     await settle(t);
     expect(title(r), 'Queue');
+  });
+
+  testWidgets('up next says what the tape does after its last song', (t) async {
+    final r = Rig()..fill();
+    final [m, one, ...] = r.library.mixtapes;
+    await showBig(t, r);
+    Future<void> says(String what, List<Track> side, String label, {LoopMode loop = LoopMode.off, bool shuffle = false}) async {
+      r.player.put(queue: side, index: side.length - 1, status: PlayerStatus.playing, label: label, loop: loop, shuffle: shuffle);
+      await t.pump();
+      expect(find.descendant(of: find.byType(UpNextDisplay), matching: find.text(what)), findsOneWidget);
+    }
+
+    final (a, b) = ('${m.title}, side A', '${m.title}, side B');
+    await says('After this song the tape turns over. Side B starts with Low tide.', m.sideA, a);
+    await says('After this song the tape turns over to side B.', m.sideA, a, shuffle: true);
+    await shoot(t, 'stereo_tape_end');
+    await says('This is the last song on the tape.', m.sideB, b);
+    await says('After this song the tape turns over. Side A starts with Last bus home.', m.sideB, b, loop: LoopMode.all);
+    await says('This is the last song, and it repeats.', m.sideB, b, loop: LoopMode.one);
+    await says('This is the last song on the tape.', one.sideA, sideTitle(one));
+    await says('This is the last song. After it the tape rewinds and starts again.', one.sideA, sideTitle(one), loop: LoopMode.all);
+  });
+
+  testWidgets('a tape can be shuffled, and repeats both of its sides', (t) async {
+    final r = Rig()..fill();
+    final [m, one, ...] = r.library.mixtapes;
+    r.player.put(queue: m.sideA, index: 0, status: PlayerStatus.playing, label: sideTitle(m), loop: LoopMode.all);
+    await showBig(t, r);
+    await t.tap(key('Shuffle'));
+    await t.pump();
+    expect((r.player.state.value.shuffle, t.widget<FrontKey>(key('Shuffle')).lit), (true, true));
+    expect(t.widget<FrontKey>(key('Repeat')).state, 'Both sides');
+    r.player.put(queue: one.sideA, index: 0, label: sideTitle(one));
+    await t.pump();
+    expect(t.widget<FrontKey>(key('Repeat')).state, 'This side');
   });
 
   testWidgets('Now playing is about the song, and sets volume and place with the knob', (t) async {

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/device/skin.dart';
-import 'package:soundlounge/device/wheel_math.dart';
+import 'package:phonl/device/skin.dart';
+import 'package:phonl/device/wheel_math.dart';
 
 void main() {
   Offset at(double turns) => Offset.fromDirection(turns * 2 * math.pi, 100);

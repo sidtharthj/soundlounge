@@ -6,10 +6,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/device/feedback.dart';
-import 'package:soundlounge/device/wheel_list.dart';
-import 'package:soundlounge/screens/settings.dart';
-import 'package:soundlounge/stereo/front_key.dart';
+import 'package:phonl/device/feedback.dart';
+import 'package:phonl/device/wheel_list.dart';
+import 'package:phonl/screens/settings.dart';
+import 'package:phonl/stereo/front_key.dart';
 
 import '../stereo/support.dart';
 import '../ui/fakes.dart';

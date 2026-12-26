@@ -20,7 +20,7 @@ class JustAudioEngine implements AudioEngine {
     if (Platform.isWindows) {
       // Leave the sound untouched; pitch control would put a filter in the way.
       JustAudioMediaKit.pitch = false;
-      JustAudioMediaKit.title = 'SoundLounge';
+      JustAudioMediaKit.title = 'PhonL';
       JustAudioMediaKit.ensureInitialized(windows: true, linux: false);
     }
     _player = AudioPlayer(

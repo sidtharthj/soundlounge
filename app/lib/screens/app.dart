@@ -48,6 +48,15 @@ String sideName(TapeSide s) => s == TapeSide.a ? 'A' : 'B';
 TapeSide otherSide(TapeSide s) => s == TapeSide.a ? TapeSide.b : TapeSide.a;
 String sideLabel(Mixtape m, TapeSide s) => '${m.title}, side ${sideName(s)}';
 
+/// The reverse of [sideLabel]; null for anything else that can be playing.
+({String title, TapeSide side})? readSideLabel(String label) {
+  for (final side in TapeSide.values) {
+    final end = ', side ${sideName(side)}';
+    if (label.endsWith(end)) return (title: label.substring(0, label.length - end.length), side: side);
+  }
+  return null;
+}
+
 /// The stereo has other controls than the pocket player, so help names the ones in view.
 bool get onStereo => desktopHousing?.big.value ?? false;
 String get optionsHint => onStereo ? 'Press Options' : 'Hold the centre button';
@@ -138,9 +147,15 @@ class App {
       () => next ? player.playNext(t) : player.addToQueue(t),
       done: next ? 'Playing next.' : 'Added to the queue.');
 
-  /// Puts the tape in the deck, where it can be seen.
+  /// Puts the tape in the deck, where it can be seen, and plays it in its own order.
   void playTape(Mixtape m, TapeSide side, [int start = 0]) {
-    unawaited(deck.play(m, side, start));
+    unawaited(deck.play(m, side, start: start, shuffle: false));
+    openNowPlaying();
+  }
+
+  /// The whole mixtape with the songs of each side mixed.
+  void shuffleTape(Mixtape m) {
+    unawaited(deck.play(m, m.sideA.isEmpty ? TapeSide.b : TapeSide.a, shuffle: true));
     openNowPlaying();
   }
 
@@ -149,10 +164,7 @@ class App {
 
   int soundLevel(SoundPart part) => library.setting(part.setting, part.normal);
 
-  void toggleShuffle() {
-    if (deck.loaded != null) return nav.say('A tape plays its songs in their own order.');
-    attempt(() => player.setShuffle(!player.state.value.shuffle));
-  }
+  void toggleShuffle() => attempt(() => player.setShuffle(!player.state.value.shuffle));
 
   void play(List<Track> tracks, int start, {String? label}) {
     deck.cancel();
@@ -172,24 +184,21 @@ class App {
     await attempt(() => library.toggleLike(t), done: was ? 'Removed from liked songs.' : 'Added to liked songs.');
   }
 
-  /// Adds to a tape side, or says by how much it does not fit.
+  /// Adds to a tape side, or says why not.
   Future<bool> addToTape(TapeTarget to, Track t) async {
     final m = library.mixtape(to.tapeId);
     if (m == null) {
-      nav.say('That tape is gone.');
+      nav.say('That mixtape is gone.');
       return false;
     }
-    if (tapeProblem(m, to.side, t) case final why?) {
+    if (whyNotOnSide(m, to.side, t) case final why?) {
       nav.say(why);
       return false;
     }
     var added = false;
     final ok = await attempt(() async => added = await library.addToMixtape(m.id, to.side, t));
     if (!ok) return false;
-    final now = library.mixtape(m.id) ?? m;
-    nav.say(added
-        ? 'Added to side ${sideName(to.side)}. ${left(now.left(to.side))} left.'
-        : tapeProblem(now, to.side, t) ?? 'That song did not go on the tape. Try again.');
+    nav.say(added ? 'Added to side ${sideName(to.side)} of ${m.title}.' : 'It is already on side ${sideName(to.side)}.');
     return added;
   }
 
@@ -203,15 +212,19 @@ class App {
   }
 }
 
-/// Why a song cannot go on a side, or null when it can. Says by how much it is too long.
-String? tapeProblem(Mixtape m, TapeSide side, Track t) {
-  final over = t.duration - m.left(side);
-  if (!m.side(side).contains(t) && over > Duration.zero) return 'Too long for side ${sideName(side)} by ${left(over)}.';
-  return whyNotOnSide(m, side, t);
-}
+/// 48 min, 1 h 20 min, or 40 sec when there is less than a minute.
+String span(Duration d) => switch (d) {
+      Duration(inSeconds: < 60) => '${d.inSeconds.clamp(0, 59)} sec',
+      Duration(inMinutes: < 60) => '${d.inMinutes} min',
+      _ => '${d.inHours} h ${d.inMinutes % 60} min',
+    };
 
-/// 12 min, or 40 sec when there is less than a minute.
-String left(Duration d) => d.inSeconds < 60 ? '${d.inSeconds.clamp(0, 59)} sec' : '${d.inMinutes} min';
+/// 12 songs, 48 min. Left at the number of songs while no length is known.
+String size(List<Track> songs, {String none = 'Empty'}) {
+  if (songs.isEmpty) return none;
+  final d = songs.fold(Duration.zero, (n, t) => n + t.duration), n = count(songs.length, 'song');
+  return d <= Duration.zero ? n : '$n, ${span(d)}';
+}
 
 String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
 
@@ -225,7 +238,7 @@ Future<String> readSmallText(Stream<List<int>> bytes, {int max = 50 * 1024 * 102
   try {
     return utf8.decode(out.takeBytes());
   } on FormatException {
-    throw const AppFailure(FailureKind.storage, 'That file is not a SoundLounge backup.');
+    throw const AppFailure(FailureKind.storage, 'That file is not a PhonL backup.');
   }
 }
 

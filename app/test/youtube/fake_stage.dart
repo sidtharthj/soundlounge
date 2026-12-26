@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:soundlounge/audio/engine.dart';
-import 'package:soundlounge/youtube/youtube_stage.dart';
+import 'package:phonl/audio/engine.dart';
+import 'package:phonl/youtube/youtube_stage.dart';
 
 /// Shows a plain red picture and remembers what it was told.
 class FakeStage implements YouTubeStage {

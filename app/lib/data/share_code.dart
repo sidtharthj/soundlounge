@@ -8,14 +8,16 @@ import '../core/models.dart';
 import 'codec.dart';
 import 'tape_rules.dart';
 
-/// Text code for a whole tape: `SLP<version>.<body>`.
+/// Text code for a whole mixtape: `SLP<version>.<body>`.
 ///
 /// The body is URL-safe base64 without padding of 6 checksum bytes (the start of the SHA-256 of the
 /// rest) followed by zlib-compressed JSON. The checksum catches damaged pastes; it is not a signature.
 ///
 /// `file:` tracks only exist on the sender's device, so they are left out of the code.
 
-const shareCodeVersion = 1;
+/// Version 1 also held the length of the tape in minutes, which is ignored now. Apps that know only version 1
+/// cannot read a code without it.
+const shareCodeVersion = 2;
 const maxShareCodeLength = 400000;
 const maxSharePayload = 1024 * 1024;
 const _checksumLength = 6;
@@ -34,7 +36,6 @@ String encodeShareCode(Mixtape m) {
     't': m.title,
     if (m.note.isNotEmpty) 'n': m.note,
     'c': m.labelColor,
-    'm': m.minutes,
     'a': pack(m.sideA),
     'b': pack(m.sideB),
   }));
@@ -42,12 +43,12 @@ String encodeShareCode(Mixtape m) {
   final body = base64Url.encode([..._checksum(packed), ...packed]).replaceAll('=', '');
   final code = 'SLP$shareCodeVersion.$body';
   if (json.length > maxSharePayload || code.length > maxShareCodeLength) {
-    throw const AppFailure(FailureKind.storage, 'This tape holds too much text to share as a code.');
+    throw const AppFailure(FailureKind.storage, 'This mixtape has too many songs to share as a code.');
   }
   return code;
 }
 
-/// The tape inside [code], with the given identity. Throws [AppFailure] with [FailureKind.badLink].
+/// The mixtape inside [code], with the given identity. Throws [AppFailure] with [FailureKind.badLink].
 Mixtape decodeShareCode(String code, {required String id, required DateTime createdAt}) {
   // Room for line breaks added in transit, then a hard limit on the code itself.
   if (code.length > maxShareCodeLength * 2) throw _tooBig;
@@ -55,11 +56,11 @@ Mixtape decodeShareCode(String code, {required String id, required DateTime crea
   if (clean.length > maxShareCodeLength) throw _tooBig;
   final match = _format.firstMatch(clean);
   if (match == null) {
-    throw const AppFailure(FailureKind.badLink, 'That is not a tape code. Copy the whole code and paste it again.');
+    throw const AppFailure(FailureKind.badLink, 'That is not a mixtape code. Copy the whole code and paste it again.');
   }
-  if (int.parse(match[1]!) != shareCodeVersion) {
-    throw const AppFailure(
-        FailureKind.badLink, 'This tape code was made by a different version of the app. Update the app and try again.');
+  if (!const [1, shareCodeVersion].contains(int.parse(match[1]!))) {
+    throw const AppFailure(FailureKind.badLink,
+        'This mixtape code was made by a different version of the app. Update the app and try again.');
   }
 
   final Uint8List bytes;
@@ -78,11 +79,7 @@ Mixtape decodeShareCode(String code, {required String id, required DateTime crea
   final Mixtape tape;
   try {
     final j = (jsonDecode(utf8.decode(_inflate(packed))) as Map).cast<String, Object?>();
-    List<Track> unpack(Object? side) {
-      final list = side! as List;
-      if (list.length > maxTracksPerSide) throw _tooBig;
-      return List.unmodifiable(list.map(_unpack));
-    }
+    List<Track> unpack(Object? side) => List.unmodifiable((side! as List).map(_unpack));
 
     tape = Mixtape(
       id: id,
@@ -90,24 +87,23 @@ Mixtape decodeShareCode(String code, {required String id, required DateTime crea
       title: cleanText(j['t']! as String),
       note: cleanText(j['n'] as String? ?? '', multiline: true),
       labelColor: j['c']! as int,
-      minutes: j['m']! as int,
       sideA: unpack(j['a']),
       sideB: unpack(j['b']),
     );
   } on AppFailure {
     rethrow;
   } catch (e) {
-    throw AppFailure(FailureKind.badLink, 'This tape code is damaged and cannot be read.', e);
+    throw AppFailure(FailureKind.badLink, 'This mixtape code is damaged and cannot be read.', e);
   }
   final problem = whyNotATape(tape);
   if (problem != null) {
-    throw AppFailure(FailureKind.badLink, 'This tape code holds a tape that breaks the tape rules.', problem);
+    throw AppFailure(FailureKind.badLink, 'This mixtape code breaks the rules for mixtapes, so it cannot be added.', problem);
   }
   return tape;
 }
 
-const _incomplete = 'This tape code is incomplete or has a typo. Copy the whole code and paste it again.';
-const _tooBig = AppFailure(FailureKind.badLink, 'This tape code is too large to be a tape.');
+const _incomplete = 'This mixtape code is incomplete or has a typo. Copy the whole code and paste it again.';
+const _tooBig = AppFailure(FailureKind.badLink, 'This text is too large to be a mixtape code.');
 
 List<int> _checksum(List<int> bytes) => sha256.convert(bytes).bytes.sublist(0, _checksumLength);
 
@@ -129,7 +125,7 @@ Track _unpack(Object? row) {
   if (t.isFile) throw const FormatException('file tracks cannot be shared');
   if (!t.isKnown) {
     throw const AppFailure(
-        FailureKind.badLink, 'This tape has songs from a service this app no longer has, so it cannot be added.');
+        FailureKind.badLink, 'This mixtape has songs from a service this app no longer has, so it cannot be added.');
   }
   return t;
 }

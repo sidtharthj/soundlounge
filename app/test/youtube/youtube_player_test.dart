@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
-import 'package:soundlounge/audio/engine.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/youtube/web_view.dart';
-import 'package:soundlounge/youtube/youtube_player.dart';
+import 'package:phonl/audio/engine.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/youtube/web_view.dart';
+import 'package:phonl/youtube/youtube_player.dart';
 
 /// Behaves like the page: answers a cue, and says what the test tells it to.
 class FakeWeb implements PlayerWeb {

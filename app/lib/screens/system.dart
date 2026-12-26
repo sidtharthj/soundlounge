@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/models.dart';
+import '../data/app_folder.dart';
 import '../data/local_library.dart';
 import '../source/youtube_source.dart';
 import 'app.dart';
@@ -53,7 +54,7 @@ class DeviceSystem implements SystemPort {
 
   /// Copies a picked file into the app's own storage, or finds the copy made before.
   Future<String> _keepCopy(PlatformFile f) async {
-    final dir = Directory(p.join((await getApplicationSupportDirectory()).path, LocalLibrary.importedFolder));
+    final dir = Directory(p.join((await appFolder()).path, LocalLibrary.importedFolder));
     await dir.create(recursive: true);
     final name = p.basename(f.name).replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_');
     final size = await f.length();

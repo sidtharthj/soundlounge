@@ -244,8 +244,8 @@ class DesktopWindow with WidgetsBindingObserver implements Housing {
       return;
     }
     app.nav.say(Platform.isMacOS
-        ? 'Still playing. Find SoundLounge in the menu bar.'
-        : 'Still playing. Find SoundLounge by the clock.');
+        ? 'Still playing. Find PhonL in the menu bar.'
+        : 'Still playing. Find PhonL by the clock.');
     app.library.setSetting('trayKnown', true).ignore();
     _hiding = Timer(const Duration(milliseconds: 3000), () {
       _hiding = null;
@@ -313,7 +313,7 @@ class DesktopWindow with WidgetsBindingObserver implements Housing {
   @override
   ValueListenable<bool> get big => _big;
 
-  static const _runner = MethodChannel('soundlounge/window');
+  static const _runner = MethodChannel('phonl/window');
 
   /// Only asks for it. [big] follows once the window has its new size, whoever changed it.
   @override
@@ -436,7 +436,7 @@ class DesktopWindow with WidgetsBindingObserver implements Housing {
     tray
       ..icon = icon
       ..isIconTemplate = Platform.isMacOS
-      ..setTooltip('SoundLounge')
+      ..setTooltip('PhonL')
       ..setContextMenu(_buildMenu(tray: true))
       ..setContextMenuTrigger(
           Platform.isMacOS ? native.ContextMenuTrigger.clicked : native.ContextMenuTrigger.rightClicked)
@@ -473,7 +473,7 @@ class DesktopWindow with WidgetsBindingObserver implements Housing {
     final next = add('Next', () => run(player.next));
     final previous = add('Previous', () => run(player.previous));
     menu.addSeparator();
-    if (tray) add('Show SoundLounge', _show);
+    if (tray) add('Show PhonL', _show);
     final size = add('Full screen', _toggleFromMenu);
     final onTop = add('Always on top', _toggleOnTop, check: true);
     if (!tray) add('Minimise', minimise);

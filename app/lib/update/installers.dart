@@ -45,7 +45,7 @@ class WindowsInstaller implements Installer {
 /// Android asks the user, and only takes a version signed with the same key.
 class AndroidInstaller implements Installer {
   const AndroidInstaller();
-  static const _channel = MethodChannel('soundlounge/update');
+  static const _channel = MethodChannel('phonl/update');
   @override
   String get ending => '-android.apk';
   @override

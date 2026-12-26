@@ -1,6 +1,6 @@
 // Updates the real app once and says what happened. The library is a new and empty one, never the user's.
 //   flutter build <system> --release -t tool/update_check.dart
-// It takes itself for version 2.3.9 and fetches the newest release from GitHub. For Windows, SOUNDLOUNGE_RELEASE names a
+// It takes itself for version 2.3.9 and fetches the newest release from GitHub. For Windows, PHONL_RELEASE names a
 // server on this computer that answers in GitHub's place, with a setup that keeps clear of the installed app.
 import 'dart:async';
 import 'dart:io';
@@ -8,10 +8,10 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:soundlounge/desktop/desktop_window.dart';
-import 'package:soundlounge/main.dart' as real;
-import 'package:soundlounge/update/installers.dart';
-import 'package:soundlounge/update/updater.dart';
+import 'package:phonl/desktop/desktop_window.dart';
+import 'package:phonl/main.dart' as real;
+import 'package:phonl/update/installers.dart';
+import 'package:phonl/update/updater.dart';
 
 class _Folders extends PathProviderPlatform {
   _Folders(this.dir);
@@ -24,7 +24,7 @@ class _Folders extends PathProviderPlatform {
   Future<String?> getTemporaryPath() async => dir;
 }
 
-final _log = Platform.environment['SOUNDLOUNGE_CHECK'];
+final _log = Platform.environment['PHONL_CHECK'];
 void _say(String s) {
   // ignore: avoid_print
   print('CHECK $s');
@@ -33,7 +33,7 @@ void _say(String s) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isWindows) PathProviderPlatform.instance = _Folders(Directory.systemTemp.createTempSync('soundlounge_check').path);
+  if (Platform.isWindows) PathProviderPlatform.instance = _Folders(Directory.systemTemp.createTempSync('phonl_check').path);
   FlutterError.onError = (e) => _say('FAILED ${e.exceptionAsString()}');
   openDesktopWindow();
   final again = _log != null && File(_log!).existsSync() && File(_log!).readAsStringSync().contains('CHECK installing');
@@ -43,7 +43,7 @@ Future<void> main() async {
     await app.library.setSetting('updateLook', false);
     unawaited(Future<void>.delayed(const Duration(seconds: 3), () async {
       if (again) return _say('ok opened again from ${Platform.resolvedExecutable}\nCHECK done');
-      final server = Platform.environment['SOUNDLOUNGE_RELEASE'];
+      final server = Platform.environment['PHONL_RELEASE'];
       final updates = Updater(
         current: const Version(2, 3, 9),
         installer: systemInstaller()!,

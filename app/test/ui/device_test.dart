@@ -4,13 +4,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soundlounge/core/contracts.dart';
-import 'package:soundlounge/core/models.dart';
-import 'package:soundlounge/device/click_wheel.dart';
-import 'package:soundlounge/device/wheel_list.dart';
-import 'package:soundlounge/screens/now_playing.dart';
-import 'package:soundlounge/screens/settings.dart';
-import 'package:soundlounge/screens/tracks.dart';
+import 'package:phonl/core/contracts.dart';
+import 'package:phonl/core/models.dart';
+import 'package:phonl/device/click_wheel.dart';
+import 'package:phonl/device/wheel_list.dart';
+import 'package:phonl/screens/now_playing.dart';
+import 'package:phonl/screens/settings.dart';
+import 'package:phonl/screens/tracks.dart';
 
 import 'fakes.dart';
 import 'shots_test.dart' show screens;
@@ -35,7 +35,7 @@ void main() {
     expect(row(t), 2);
     await t.tapAt(ring(t, 0, 0));
     await settle(t);
-    expect(title(r), 'Playlists');
+    expect(title(r), 'Mixtapes');
     await t.tapAt(ring(t, 0, -0.62));
     await settle(t);
     expect(title(r), 'Home');
@@ -74,11 +74,11 @@ void main() {
     final r = Rig()..fill();
     r.player.put(queue: songs, index: 0, status: PlayerStatus.playing);
     await show(t, r);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     }
     await t.pump();
-    expect(row(t), 4);
+    expect(row(t), 3);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(t);
     expect(title(r), 'Liked songs');
@@ -147,7 +147,8 @@ void main() {
     await settle(t);
     expect(r.player.state.value.queue, [songs[0]]);
     expect(title(r), 'Song options', reason: 'only the user goes back');
-    await t.scrollUntilVisible(find.text('Back'), 80, scrollable: find.byType(Scrollable).last);
+    t.stateList<WheelListState>(find.byType(WheelList)).last.select(999);
+    await settle(t);
     await t.tap(find.text('Back'));
     await settle(t);
     expect(title(r), 'Liked songs');
@@ -180,60 +181,6 @@ void main() {
     await settle(t);
     await spin(t, 2);
     expect(r.player.state.value.volume, closeTo(0.5625, 1e-9));
-  });
-
-  testWidgets('make a tape, add songs until one does not fit, move one, turn it over', (t) async {
-    final r = Rig()..fill();
-    r.library.mixtapes = [];
-    r.library.liked = [song(50, 'Long one', 'A', 1500), song(51, 'Short one', 'B', 200), song(52, 'Another long one', 'C', 1500)];
-    await show(t, r);
-    await t.tap(find.text('Mixtapes'));
-    await settle(t);
-    await t.tap(find.text('New tape'));
-    await settle(t);
-    await t.tap(find.text('Name'));
-    await settle(t);
-    await t.enterText(find.byType(EditableText), 'Test tape');
-    await t.testTextInput.receiveAction(TextInputAction.done);
-    await settle(t);
-    await t.drag(find.text('Color'), const Offset(0, -200));
-    await t.tap(find.text('Make tape'));
-    await settle(t);
-    await settle(t);
-    expect(title(r), 'Test tape');
-    await t.tap(find.text('Add songs'));
-    await settle(t);
-    await t.tap(find.text('Liked songs').last);
-    await settle(t);
-    await t.tap(find.text('Long one'));
-    await settle(t);
-    await t.tap(find.text('Long one'));
-    await settle(t);
-    expect(r.app.nav.notice.value, contains('already on this side'));
-    await t.tap(find.text('Another long one'));
-    await settle(t);
-    expect(r.app.nav.notice.value, startsWith('Too long for side A by'));
-    await t.tap(find.text('Short one'));
-    await settle(t);
-    final id = r.library.mixtapes.single.id;
-    expect(r.library.mixtape(id)!.sideA.length, 2);
-    r.app.input.menu();
-    await settle(t);
-    r.app.input.menu();
-    await settle(t);
-    // Pick up the first song and put it second.
-    r.app.input.step(2);
-    await t.pump();
-    r.app.input.hold();
-    await settle(t);
-    final move = find.text('Move on the tape');
-    await t.scrollUntilVisible(move, 80, scrollable: find.byType(Scrollable).last);
-    await t.tap(move);
-    await settle(t);
-    r.app.input.step(1);
-    r.app.input.select();
-    await settle(t);
-    expect(r.library.mixtape(id)!.sideA.map((s) => s.title), ['Short one', 'Long one']);
   });
 
   testWidgets('search: nothing found, an error and a retry all lead somewhere', (t) async {

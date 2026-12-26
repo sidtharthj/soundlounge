@@ -18,7 +18,7 @@ constexpr double kGrip = 5;
 // FlutterWindow has 1 and 2.
 constexpr UINT_PTR kAnimateAgain = 3;
 
-constexpr const wchar_t kShadowClass[] = L"SOUNDLOUNGE_SHADOW";
+constexpr const wchar_t kShadowClass[] = L"PHONL_SHADOW";
 
 // The light comes from the top left. A tight layer where the device touches the
 // desk, and a wide soft one.
