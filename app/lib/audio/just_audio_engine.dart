@@ -77,6 +77,9 @@ class JustAudioEngine implements AudioEngine {
     try {
       final loading = _player.setAudioSource(
         switch (source) {
+          // Apple's player only guesses the length otherwise, and an Ogg file was off by two seconds in a minute.
+          FileSource(:final path) when Platform.isMacOS => ProgressiveAudioSource(Uri.file(path),
+              options: const ProgressiveAudioSourceOptions(darwinAssetOptions: DarwinAssetOptions(preferPreciseDurationAndTiming: true))),
           FileSource(:final path) => AudioSource.file(path),
           RemoteSource() => throw const AppFailure(FailureKind.unavailable, 'This song cannot be played on this device.'),
         },

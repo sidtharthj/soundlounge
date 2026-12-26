@@ -41,7 +41,7 @@ jobs:
           for i in $(seq 1 60); do sleep 5; screencapture -x "music$(printf %02d $i).png"; grep -q '^CHECK done' music.txt && break; done
           kill $! || true
           grep '^CHECK' music.txt
-          ! grep -q '^CHECK FAILED' music.txt
+          if grep -q '^CHECK FAILED' music.txt; then exit 1; fi
           grep -q '^CHECK done' music.txt
       # The app takes itself for an older version, fetches the newest release, opens it and closes.
       - run: flutter build macos --release --no-pub -t tool/update_check.dart
