@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:phonl/bring/wanted.dart';
 import 'package:phonl/core/contracts.dart';
 import 'package:phonl/core/models.dart';
 import 'package:phonl/device/dithered_art.dart';
@@ -49,6 +50,8 @@ class FakeMusic implements MusicSource {
   bool ownsLink(Uri uri) => uri.host.endsWith('youtube.com');
   @override
   Future<({String title, List<Track> tracks})> openLink(String link) async => (title: 'A shared list', tracks: songs);
+  @override
+  Future<Track> video(String id) async => song(1, 'Video $id', 'Somebody', 0);
   @override
   Future<List<Track>> related(Track seed) async => songs.where((t) => t != seed).toList();
   @override
@@ -137,6 +140,11 @@ class FakeLibrary extends ChangeNotifier implements Library {
     settings[key] = value;
     notifyListeners();
   }
+
+  @override
+  Map<String, Object?>? bringing;
+  @override
+  Future<void> keepBringing(Map<String, Object?>? list) async => bringing = list;
 
   @override
   String exportBackup() => '{}';
@@ -242,6 +250,15 @@ class FakeSystem implements SystemPort {
   Future<bool> saveText(String name, String text) async => true;
   @override
   Future<String?> pickText() async => file;
+  List<WantedList>? lists;
+  AppFailure? listFailure;
+  @override
+  Future<List<WantedList>?> pickLists() async => listFailure == null ? lists : throw listFailure!;
+  @override
+  Future<bool> openSignIn(Uri page) async {
+    opened.add(page);
+    return true;
+  }
   @override
   Future<bool> openLink(Uri link) async {
     opened.add(link);
@@ -254,7 +271,8 @@ class FakeSystem implements SystemPort {
 }
 
 class Rig {
-  Rig({this.youtube, this.feedback, this.updates});
+  Rig({this.youtube, this.feedback, this.updates, this.accounts = const []});
+  final List<ListAccount> accounts;
   final Updater? updates;
   final WheelFeedback? feedback;
   final YouTubeStage? youtube;
@@ -268,6 +286,7 @@ class Rig {
     feedback: feedback ?? NoFeedback(),
     youtube: youtube,
     updates: updates,
+    accounts: accounts,
   );
 
   /// A library that has been in use for a while.

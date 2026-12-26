@@ -45,8 +45,15 @@ jobs:
           grep -q '^CHECK done' music.txt
       # The app takes itself for an older version, fetches the newest release, opens it and closes.
       - run: flutter build macos --release --no-pub -t tool/update_check.dart
+      # GitHub allows each address only so many questions, and these computers share theirs. So the answer about the
+      # newest release is asked for with this run's own pass and handed to the app. The download itself is the real one.
       - name: Update it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHONL_RELEASE: http://127.0.0.1:8912/latest.json
         run: |
+          mkdir release && gh api "repos/$GITHUB_REPOSITORY/releases/latest" > release/latest.json
+          python3 -m http.server 8912 --bind 127.0.0.1 --directory release > /dev/null 2>&1 &
           APP=$(ls -d build/macos/Build/Products/Release/*.app)
           "$APP/Contents/MacOS/"* > update.txt 2>&1 &
           for i in $(seq 1 24); do sleep 5; ls -d /Volumes/*/*.app 2>/dev/null | grep -E '/(SoundLounge|PhonL).app' && break; done
@@ -83,7 +90,15 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
         working-directory: .
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build macos --release --no-pub
+      # Without the secrets, the app leaves the sign-in to playlists out. docs/KEYS.md says where they come from.
+      - name: Build it
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+        run: |
+          python3 -c 'import json, os; json.dump({k: os.environ[k] for k in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SPOTIFY_CLIENT_ID")}, open("keys.json", "w"))'
+          flutter build macos --release --no-pub --dart-define-from-file=keys.json
       - name: Start it and take a picture
         run: |
           APP=$(ls -d build/macos/Build/Products/Release/*.app)

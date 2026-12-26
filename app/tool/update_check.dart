@@ -1,7 +1,8 @@
 // Updates the real app once and says what happened. The library is a new and empty one, never the user's.
 //   flutter build <system> --release -t tool/update_check.dart
-// It takes itself for version 2.3.9 and fetches the newest release from GitHub. For Windows, PHONL_RELEASE names a
-// server on this computer that answers in GitHub's place, with a setup that keeps clear of the installed app.
+// It takes itself for version 2.3.9 and fetches the newest release from GitHub. PHONL_RELEASE names a server on this
+// computer that answers in GitHub's place: on Windows with a setup that keeps clear of the installed app, on GitHub's
+// Mac because GitHub refuses questions from an address that many share.
 import 'dart:async';
 import 'dart:io';
 
@@ -49,7 +50,7 @@ Future<void> main() async {
         installer: systemInstaller()!,
         folder: updateFolder,
         latest: server == null ? null : Uri.parse(server),
-        from: server == null ? null : (u) => u.host == '127.0.0.1',
+        from: server == null ? null : (u) => u.host == '127.0.0.1' || u.isScheme('https') && u.host == 'github.com',
       );
       await updates.look();
       final s = updates.state.value;

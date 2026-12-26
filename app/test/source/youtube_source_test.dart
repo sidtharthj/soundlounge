@@ -126,6 +126,51 @@ void main() {
     expect(sent, isEmpty);
   });
 
+  test('Google\'s check for robots is a refusal, and is not followed', () async {
+    for (final to in [
+      'https://www.google.com/sorry/index?continue=https://www.youtube.com/results',
+      'https://www.youtube.com/results?search_query=x&google_abuse=GOOGLE_ABUSE_EXEMPTION%3DID',
+      'https://consent.youtube.com/m?continue=x',
+      'https://accounts.google.com/ServiceLogin',
+    ]) {
+      final f = FakeHost((_) => redirect(to));
+      await expectLater(YouTubeSource(client: f.client).search('x'), failsWith(FailureKind.needsVerification), reason: to);
+      expect(f.requests, hasLength(1));
+      expect(f.requests.single.followRedirects, isFalse);
+    }
+    final away = FakeHost((_) => redirect('https://evil.test/'));
+    await expectLater(YouTubeSource(client: away.client).search('x'), failsWith(FailureKind.blocked));
+    expect(away.requests, hasLength(1));
+    // YouTube may still move a page of its own.
+    final moved = FakeHost((r) => r.url.path == '/new' ? page('ytInitialData', results([result(id)])) : redirect('/new'));
+    expect(await YouTubeSource(client: moved.client).search('x'), hasLength(1));
+    final round = FakeHost((_) => redirect('/results'));
+    await expectLater(YouTubeSource(client: round.client).search('x'), failsWith(FailureKind.needsVerification));
+    expect(round.requests, hasLength(4));
+  });
+
+  test('one video by its id', () async {
+    final f = FakeHost((_) => json({'title': ' Low tide ', 'author_name': 'Sable Coast - Topic'}));
+    final t = await YouTubeSource(client: f.client).video(id);
+    expect((t.id, t.title, t.artist, t.duration), ('youtube:$id', 'Low tide', 'Sable Coast', Duration.zero));
+    expect('${f.requests.single.url}', 'https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D$id');
+    for (final (status, kind) in [
+      (400, FailureKind.unavailable),
+      (401, FailureKind.unavailable),
+      (404, FailureKind.unavailable),
+      (429, FailureKind.rateLimited),
+      (503, FailureKind.unavailable),
+    ]) {
+      final no = FakeHost((_) => http.Response('no', status));
+      await expectLater(YouTubeSource(client: no.client).video(id), failsWith(kind), reason: '$status');
+      expect(no.requests, hasLength(1));
+    }
+    final odd = FakeHost((_) => http.Response('<html>', 200));
+    await expectLater(YouTubeSource(client: odd.client).video(id), failsWith(FailureKind.unknown));
+    await expectLater(YouTubeSource(client: f.client).video('../x'), failsWith(FailureKind.unavailable));
+    expect(f.requests, hasLength(1));
+  });
+
   test('pages that may be opened', () {
     for (final good in ['https://www.youtube.com/watch?v=$id', 'https://youtu.be/$id', 'https://music.youtube.com/']) {
       expect(isYouTubePage(Uri.parse(good)), isTrue, reason: good);

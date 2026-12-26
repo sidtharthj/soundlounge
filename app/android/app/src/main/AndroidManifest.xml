@@ -35,6 +35,15 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Brings the user back from the browser after signing in to read their playlists. The app reads the
+                 address itself; Flutter must not take it for a page of the app. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="phonl" android:host="spotify-callback"/>
+            </intent-filter>
         </activity>
         <!-- The web view sends no usage statistics about this app to Google. -->
         <meta-data

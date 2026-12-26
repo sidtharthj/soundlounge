@@ -7,6 +7,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../bring/finder.dart';
+import '../bring/wanted.dart';
 import '../core/contracts.dart';
 import '../core/models.dart';
 import '../data/tape_rules.dart';
@@ -31,6 +33,12 @@ abstract interface class SystemPort {
   /// Returns false when the user cancels.
   Future<bool> saveText(String name, String text);
   Future<String?> pickText();
+
+  /// Playlists out of a file the user chooses. Null when they cancel.
+  Future<List<WantedList>?> pickLists();
+
+  /// Opens the page where the user signs in to read their playlists. Returns false when there is no browser.
+  Future<bool> openSignIn(Uri page);
   Future<bool> openLink(Uri link);
   Future<void> copy(String text);
   Future<String?> paste();
@@ -77,6 +85,7 @@ class App {
     required this.art,
     this.youtube,
     this.updates,
+    this.accounts = const [],
     WheelFeedback? feedback,
   }) {
     nav = DeviceNav('Home', (_) => const HomeScreen());
@@ -89,6 +98,7 @@ class App {
     input = WheelInput(nav: nav, player: player, feedback: this.feedback, openSearch: openSearch, busy: () => deck.motion.value != null);
     deck = TapeDeck(this);
     player.state.addListener(_onPlayer);
+    _restoreBringing();
   }
 
   final Library library;
@@ -102,6 +112,48 @@ class App {
 
   /// Null where the app cannot update itself, as in most tests.
   final Updater? updates;
+
+  /// Where the user's own playlists can be read from. Empty when this build has no keys for it.
+  final List<ListAccount> accounts;
+
+  /// The playlist whose songs are being looked for. It goes on while the user does something else.
+  final ValueNotifier<SongFinder?> bringing = ValueNotifier(null);
+
+  SongLookup? get _lookup => accounts.whereType<SongLookup>().firstOrNull;
+
+  void bring(WantedList? list) {
+    _setBringing(list == null ? null : SongFinder(list, music, lookup: _lookup));
+    if (bringing.value case final f?) {
+      _keepBringing(f);
+      f.start();
+    }
+  }
+
+  void _setBringing(SongFinder? f) {
+    final old = bringing.value;
+    bringing.value = f;
+    old?.dispose();
+    f?.addListener(() => _keepBringing(f));
+    if (f == null) library.keepBringing(null).ignore();
+  }
+
+  /// A long playlist can take more than a day, and the app may be closed at any moment. Of a very long one, every
+  /// tenth song is enough.
+  void _keepBringing(SongFinder f) {
+    if (f != bringing.value || f.total > 1000 && f.working && f.done % 10 != 0) return;
+    library.keepBringing(f.toJson()).ignore();
+  }
+
+  /// The playlist from last time waits until the user says to go on.
+  void _restoreBringing() {
+    if (library.bringing case final json?) {
+      try {
+        _setBringing(SongFinder.fromJson(json, music, lookup: _lookup));
+      } catch (_) {
+        library.keepBringing(null).ignore();
+      }
+    }
+  }
   late final DeviceNav nav;
   late final WheelInput input;
   late final WheelFeedback feedback;
@@ -206,6 +258,8 @@ class App {
 
   void dispose() {
     player.state.removeListener(_onPlayer);
+    bringing.value?.dispose();
+    bringing.dispose();
     input.dispose();
     deck.dispose();
     feedback.dispose();

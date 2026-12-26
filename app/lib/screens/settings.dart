@@ -14,7 +14,7 @@ import '../stereo/stereo_scope.dart';
 import 'app.dart';
 import 'update.dart';
 
-const appVersion = '2.5.1';
+const appVersion = '2.6.0';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});

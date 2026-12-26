@@ -546,7 +546,7 @@ class DevicePlayer implements Player {
     if (!_loaded || _disposed || entry == null || d <= Duration.zero || d == _engineDuration) return;
     _engineDuration = _duration.value = d;
     final t = entry.track;
-    if (t.isFile && t.duration == Duration.zero) {
+    if (t.duration == Duration.zero) {
       entry.track = Track.fromJson({...t.toJson(), 'ms': d.inMilliseconds});
       _onDuration?.call(t, d);
       _saveQueueSoon();

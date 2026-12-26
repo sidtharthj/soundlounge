@@ -34,10 +34,22 @@ empty as the side plays. When side A is over, the tape turns itself over and sid
 
 - **Swap sides** at any moment, or **rewind** to the first song
 - **Shuffle** it, or let it go round and round
-- **Bring a playlist in** from a YouTube link, or keep what is in the queue
+- **Bring your playlists along** from YouTube, Spotify or a file, see below
 - **Share a mixtape** as a code that a friend can paste into theirs
 
 <br clear="right">
+
+## Bring your playlists along
+
+**Mixtapes > Bring in a playlist** turns what you already have into a mixtape:
+
+- a **YouTube link** to any public or unlisted playlist
+- the file you get from **Google Takeout** or from Spotify's **Download your data**, just as it is
+- a **CSV, M3U or text file** from anywhere else, or a list of songs you type or paste
+
+PhonL looks for each song on YouTube, takes the version with the right artist and length, and asks you about the ones it is
+not sure of. It does so calmly, so that YouTube keeps answering: a long list takes a while. Listen to something meanwhile, or
+close the app and go on tomorrow.
 
 ## Fill the screen. Now it is a stereo.
 
@@ -118,6 +130,7 @@ Windows also needs Developer Mode and the Visual Studio Build Tools with "Deskto
 GitHub builds the Mac app on every push to `main`, and plays music in it.
 
 - `app/`: the app
+- [Keys](docs/KEYS.md): how a build can sign in to YouTube and Spotify to read playlists
 - `docs/`: [product idea](docs/PRODUCT.md), [design](docs/DESIGN.md), [current state](docs/SUMMARY.md)
 - `packaging/`: the Windows installer script and the pictures on this page
 - [SECURITY.md](SECURITY.md): what the app protects, and how to report a problem
@@ -126,6 +139,6 @@ PhonL was called SoundLounge up to version 2.4. The original Python and React ve
 
 </details>
 
-PhonL is not connected with YouTube or Google.
+PhonL is not connected with YouTube, Google or Spotify.
 
 Made with AI assistance.

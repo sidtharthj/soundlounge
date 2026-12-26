@@ -1,10 +1,23 @@
 # PhonL: summary
-Last updated: 26 Dec 2026. Version 2.5.1.
+Last updated: 26 Dec 2026. Version 2.6.0.
 
 ## Where things are
 - The app is in `app/`. The app was called SoundLounge up to version 2.4. Version 1.x was another program, which stays in the git history up to `3ab709c`.
 - Installers land in `packaging/out/` (not in git). The Mac app is built by GitHub: `.github/workflows/mac.yml`.
 - Product idea and rules: `docs/PRODUCT.md`. Design: `docs/DESIGN.md`.
+
+## New in 2.6
+- **Bringing in playlists** (`lib/bring/`, pages in `lib/screens/bring.dart`), under Mixtapes. Files: Google Takeout, Spotify's data, CSV,
+  M3U, text, also zipped (`list_files.dart`). Typed or pasted songs. The user's own playlists after a sign-in, in builds with keys.
+- **Finding the songs** (`finder.dart`, `match.dart`). One after the other, and a doubtful one is shown as such. Without an account the app
+  searches YouTube's site every 7 seconds: at one every 3 seconds YouTube asked for a robot check after five songs. Such a check is a
+  refusal: the app stops, says so, and goes on only when the user says so. The list is kept in `bringing.json` until it is saved or dropped.
+- **The official way** (`google_lists.dart`): signed in with Google, songs are searched with the YouTube Data API, 100 a day per project,
+  and videos that are known by their id come 50 at a time. Google's sign-in for small devices: a code typed on Google's page.
+- **Spotify** (`spotify_lists.dart`) only reads the user's own playlists. Its rules allow people to take their own playlists elsewhere.
+- Neither sign-in is written to disk. The keys are not in the repository: `docs/KEYS.md`.
+- YouTube's check for robots used to be reported as a missing connection. Now it is recognised and not followed.
+- Playlist links bring up to 1000 songs, before 200. A YouTube song without a length gets it when it is played.
 
 ## New in 2.5
 - **The app is called PhonL**, with a new logo (`app/assets/icon/make_icon.py`): a slender player with P and L on its screen.
@@ -84,11 +97,14 @@ Last updated: 26 Dec 2026. Version 2.5.1.
 - YouTube sign-in: Google may refuse to sign in inside an app. The app then says so. Not tried with a real account.
 - Windows: a web page inside the app was blank in a few of many starts. Signing in no longer depends on that; songs did not show it.
 - Mac: the system may keep the sign-in from YouTube's player, which would then play as a guest.
-- Signing in does not bring YouTube playlists or likes over. That needs Google's YouTube Data API and a Google Cloud project.
+- The two sign-ins for playlists were only tried against stand-ins. They need the owner's keys, see `docs/KEYS.md`.
+- YouTube Music's private library songs and Watch later cannot be read through Google's interface.
 - Widescreen videos have black bars in a small window: YouTube's player may not be less than 200 pixels high.
-- No sync between devices. It needs a Google Cloud project made by the owner. Until then: export and import a file.
+- No sync between devices. It could use the same Google project. Until then: export and import a file.
+- The web version waits, as decided in December 2026.
 
 ## Checked
+- 2.5.1, Mac, on GitHub's computer: the app fetched 2.5.1 from inside itself and opened its window.
 - 2.5.1: 574 automated tests pass, analyzer clean.
 - 2.5.1 on Windows, the real app: files, a mixtape with all its moves, the sounds, search, a YouTube song. On GitHub's Mac the same,
   but its YouTube song stayed on loading.

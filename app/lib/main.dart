@@ -11,6 +11,7 @@ import 'audio/device_player.dart';
 import 'audio/just_audio_engine.dart';
 import 'audio/media_session.dart';
 import 'audio/routing_engine.dart';
+import 'bring/keys.dart';
 import 'data/app_folder.dart';
 import 'data/local_library.dart';
 import 'desktop/desktop_window.dart';
@@ -76,6 +77,7 @@ Future<App> _composeWith(JustAudioEngine engine) async {
     art: ArtStore(),
     youtube: youtube,
     updates: _updater(),
+    accounts: listAccounts(),
   );
 }
 

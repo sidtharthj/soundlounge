@@ -13,6 +13,7 @@ import '../device/skin.dart';
 import '../device/wheel_list.dart';
 import '../device/wheel_math.dart';
 import 'app.dart';
+import 'bring.dart';
 import 'deck_view.dart';
 import 'files.dart';
 import 'search.dart';
@@ -46,7 +47,7 @@ class MixtapesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.library, app.player.state, app.deck.motion]),
+      listenable: Listenable.merge([app.library, app.player.state, app.deck.motion, app.bringing]),
       builder: (_, _) {
         final tapes = app.library.mixtapes, inDeck = app.deck.loaded?.tape.id;
         return WheelList(
@@ -72,6 +73,10 @@ class MixtapesScreen extends StatelessWidget {
                   chevron: true,
                   semantics: '${m.title}, ${size(m.songs)}${m.id == inDeck ? ', in the deck' : ''}',
                   onSelect: () => openTape(app, m.id)),
+            WheelRow('Bring in a playlist',
+                sub: app.bringing.value?.list.title ?? 'From YouTube, Spotify or a file',
+                chevron: true,
+                onSelect: () => openBring(app)),
             WheelRow('Add from a code', chevron: true, onSelect: () => _import(app)),
           ],
         );

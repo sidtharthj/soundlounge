@@ -3,7 +3,7 @@
 #ifndef Bundle
   #define Bundle "..\app\build\windows\x64\runner\Release"
 #endif
-#define AppVersion "2.5.1"
+#define AppVersion "2.6.0"
 
 [Setup]
 ; The id of SoundLounge 2.x, as the app was called up to 2.4, so that this takes its place.

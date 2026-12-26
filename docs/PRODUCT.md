@@ -9,6 +9,7 @@ playlists that are mixtapes. Everything can be done with the wheel; touch, mouse
 ## What makes it different
 1. **The wheel is the interface.** Spin to scroll, seek or change volume; every detent ticks and buzzes.
 2. **Mixtapes are the playlists.** There is no other kind. A mixtape is a playlist with two sides, as many as you like, as long as you like.
+   Playlists from elsewhere come in as mixtapes, and are never changed where they are.
    Everything a playlist can do, it can: play through, shuffle, repeat, reorder, add from anywhere. The words on screen make that plain.
    It has a name, a handwritten-style note and a color. Playing one puts it in the deck, which turns it over after side A. Mixtapes are shared as a text code; no server.
 3. **Dot-screen artwork.** Covers are reduced to the screen's own palette. Pressing the cover shows the real one.

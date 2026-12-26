@@ -15,6 +15,9 @@ abstract interface class MusicSource {
   /// Accepts a song or playlist link; badLink otherwise.
   Future<({String title, List<Track> tracks})> openLink(String link);
 
+  /// One video by its id, without its length.
+  Future<Track> video(String id);
+
   /// Tracks similar to [seed], without [seed] itself.
   Future<List<Track>> related(Track seed);
 
@@ -59,6 +62,10 @@ abstract interface class Library implements Listenable {
   /// 'level_' and the name of a SoundPart (int), 'updateLook' (bool), 'updateTold' (String).
   T setting<T extends Object>(String key, T fallback);
   Future<void> setSetting(String key, Object value);
+
+  /// A playlist whose songs are still being looked for, so that this can go on another day. On this device only.
+  Map<String, Object?>? get bringing;
+  Future<void> keepBringing(Map<String, Object?>? list);
 
   /// Likes, recent, mixtapes and settings as JSON. Audio files are not included.
   String exportBackup();

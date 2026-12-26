@@ -3,13 +3,17 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../bring/list_files.dart';
+import '../bring/wanted.dart';
 import '../core/models.dart';
 import '../data/app_folder.dart';
 import '../data/local_library.dart';
@@ -81,6 +85,42 @@ class DeviceSystem implements SystemPort {
   Future<String?> pickText() async {
     final f = await FilePicker.pickFile(dialogTitle: 'Choose a backup');
     return f == null ? null : readSmallText(f.readAsByteStream());
+  }
+
+  static const _maxListFile = 200 * 1024 * 1024;
+
+  @override
+  Future<List<WantedList>?> pickLists() async {
+    final f = await FilePicker.pickFile(dialogTitle: 'Choose a playlist file');
+    if (f == null) return null;
+    final bytes = BytesBuilder(copy: false);
+    try {
+      await for (final part in f.readAsByteStream()) {
+        bytes.add(part);
+        if (bytes.length > _maxListFile) throw const AppFailure(FailureKind.storage, 'That file is too large.');
+      }
+    } on FileSystemException catch (e) {
+      throw AppFailure(FailureKind.storage, 'That file could not be read.', e.osError);
+    } finally {
+      await _dropPickerCopy(f.path);
+    }
+    // A whole archive takes a moment, which must not hold up the screen or the music.
+    return compute(_readLists, (f.name, bytes.takeBytes()));
+  }
+
+  static List<WantedList> _readLists((String, Uint8List) file) => readLists(file.$1, file.$2);
+
+  /// Only the two pages a sign-in can be on, whatever the services answer.
+  @override
+  Future<bool> openSignIn(Uri page) async {
+    final host = page.host;
+    if (!page.isScheme('https') || page.userInfo.isNotEmpty) return false;
+    if (host != 'google.com' && !host.endsWith('.google.com') && host != 'accounts.spotify.com') return false;
+    try {
+      return await launchUrl(page, mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      return false;
+    }
   }
 
   /// A library can hold links that came with somebody else's tape, and the app links to nothing but YouTube.

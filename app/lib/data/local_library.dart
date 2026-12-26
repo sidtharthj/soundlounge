@@ -31,6 +31,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
     _filesStore = JsonStore(_dir, 'files', () => tracks(_files), isValid: list);
     _tapesStore = JsonStore(_dir, 'mixtapes', () => [for (final m in _tapes) tapeToJson(m)], isValid: list);
     _settingsStore = JsonStore(_dir, 'settings', () => _settings, isValid: (x) => x is Map);
+    _bringingStore = JsonStore(_dir, 'bringing', () => _bringing ?? const <String, Object?>{}, isValid: (x) => x is Map);
     _playlistsStore = JsonStore(_dir, 'playlists', () => const <Object>[], isValid: list); // only ever read
   }
 
@@ -41,8 +42,8 @@ class LocalLibrary extends ChangeNotifier implements Library {
   static const _maxBackup = 50 * 1024 * 1024, _maxBackupSongs = 100000;
 
   final Directory _dir;
-  late final JsonStore _likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore, _playlistsStore;
-  List<JsonStore> get _stores => [_likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore];
+  late final JsonStore _likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore, _bringingStore, _playlistsStore;
+  List<JsonStore> get _stores => [_likedStore, _recentStore, _filesStore, _tapesStore, _settingsStore, _bringingStore];
 
   // Lists are replaced, never changed in place, so callers can hold on to what a getter returned.
   List<Track> _liked = const [];
@@ -51,6 +52,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
   List<Track> _files = const [];
   List<Mixtape> _tapes = const [];
   Map<String, Object> _settings = {};
+  Map<String, Object?>? _bringing;
 
   bool _closed = false;
 
@@ -86,6 +88,9 @@ class LocalLibrary extends ChangeNotifier implements Library {
     await _loadList(_filesStore, track, (l) => _files = l);
     await _loadList(_tapesStore, (x) => tapeFromJson(x, track), (l) => _tapes = l);
     await _movePlaylists();
+
+    final half = (await _bringingStore.load()).items as Map?;
+    _bringing = half == null || half.isEmpty ? null : half.cast<String, Object?>();
 
     final settings = await _settingsStore.load();
     for (final e in (settings.items as Map? ?? const {}).entries) {
@@ -341,17 +346,19 @@ class LocalLibrary extends ChangeNotifier implements Library {
     return added.length;
   }
 
-  /// For the player: call this once it knows how long a `file:` track really is. Updates the track
-  /// wherever it is stored.
+  /// For the player: call this once it knows how long a song really is. Updates the track wherever it is stored.
+  /// The length of a YouTube song is only filled in where it was not known.
   Future<void> updateFileDuration(String trackId, Duration duration) async {
-    if (!trackId.startsWith('file:') || duration <= Duration.zero) return;
+    if (duration <= Duration.zero) return;
+    final isFile = trackId.startsWith('file:');
+    bool wrong(Track t) => t.id == trackId && (isFile ? t.duration != duration : t.duration == Duration.zero);
     final stores = <JsonStore>{};
     List<Track> update(List<Track> list, JsonStore store) {
-      if (!list.any((t) => t.id == trackId && t.duration != duration)) return list;
+      if (!list.any(wrong)) return list;
       stores.add(store);
       return List.unmodifiable([
         for (final t in list)
-          t.id != trackId
+          !wrong(t)
               ? t
               : Track(
                   id: t.id, title: t.title, artist: t.artist, duration: duration, //
@@ -432,6 +439,16 @@ class LocalLibrary extends ChangeNotifier implements Library {
     _settings = {..._settings, key: value};
     _notify();
     await _settingsStore.save();
+  }
+
+  @override
+  Map<String, Object?>? get bringing => _bringing;
+
+  @override
+  Future<void> keepBringing(Map<String, Object?>? list) async {
+    if (list == null && _bringing == null) return;
+    _bringing = list;
+    await _bringingStore.save();
   }
 
   // Backup

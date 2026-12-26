@@ -704,6 +704,16 @@ void main() {
       expect(l.localPath(l.files.single.id), isNull);
     });
 
+    test('a YouTube song gets a length only where it had none', () async {
+      final l = await open();
+      Track t(int seconds) => Track(id: 'youtube:abcdefghijk', title: 'A', artist: 'B', duration: Duration(seconds: seconds));
+      await l.toggleLike(t(0));
+      final m = await l.createMixtape(title: 'Mix', songs: [t(200)]);
+      await l.updateFileDuration(t(0).id, const Duration(seconds: 201));
+      expect(l.liked.single.duration.inSeconds, 201);
+      expect(l.mixtape(m.id)!.total.inSeconds, 200);
+    });
+
     test('the player can fill in the length', () async {
       final l = await open();
       await l.addFiles([song('a.mp3').path]);
@@ -879,5 +889,18 @@ void main() {
       expect(l.liked, hasLength(1));
       expect(l.localPath('file:1'), isNull);
     });
+  });
+
+  test('a playlist that is still being looked for is kept on this device, and not in backups', () async {
+    final l = await open();
+    expect(l.bringing, isNull);
+    await l.keepBringing({'title': 'Road trip'});
+    await l.close();
+    final again = await open();
+    expect(again.bringing, {'title': 'Road trip'});
+    expect(again.exportBackup(), isNot(contains('Road trip')));
+    await again.keepBringing(null);
+    await again.close();
+    expect((await open()).bringing, isNull);
   });
 }

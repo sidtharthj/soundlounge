@@ -26,7 +26,7 @@ class YouTubeSource implements MusicSource {
         _owned = client == null;
 
   static const _timeout = Duration(seconds: 45);
-  static const _maxPlaylist = 200;
+  static const _maxPlaylist = 1000;
   static const _name = 'YouTube';
 
   final http.Client _client;
@@ -63,7 +63,8 @@ class YouTubeSource implements MusicSource {
         if (tracks.isEmpty) {
           throw const AppFailure(FailureKind.unavailable, 'Nothing on that YouTube playlist can be played.');
         }
-        return (title: page.title.isEmpty ? 'YouTube playlist' : page.title, tracks: tracks);
+        final title = page.title.isEmpty ? 'YouTube playlist' : page.title, more = (page.videoCount ?? 0) > _maxPlaylist;
+        return (title: more ? '$title, the first $_maxPlaylist' : title, tracks: tracks);
       });
     }
     if (video == null || !VideoId.validateVideoId(video)) {
@@ -76,6 +77,34 @@ class YouTubeSource implements MusicSource {
       }
       return (title: tracks.first.title, tracks: tracks);
     });
+  }
+
+  /// YouTube describes a video to any page that wants to embed it, which is all this asks for. The answer has no length.
+  @override
+  Future<Track> video(String id) async {
+    if (!isYouTubeId(id)) throw const AppFailure(FailureKind.unavailable, 'This song could not be found.');
+    final guard = YouTubeGuard(_client);
+    try {
+      final r = await guard
+          .get(Uri.https('www.youtube.com', '/oembed', {'format': 'json', 'url': youTubePage(id)}))
+          .timeout(const Duration(seconds: 20));
+      // Here a refusal is about the one video: private, gone, or not to be played outside YouTube.
+      if (const {400, 401, 403, 404}.contains(r.statusCode)) {
+        throw const AppFailure(FailureKind.unavailable, 'This song is private, or no longer there.');
+      }
+      if (r.statusCode != 200) throw statusFailure(_name, r.statusCode);
+      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, Object?>;
+      return Track(
+        id: 'youtube:$id',
+        title: _text(j['title'] as String? ?? '', 'Untitled'),
+        artist: _artist(j['author_name'] as String? ?? ''),
+        duration: Duration.zero,
+        artUrl: youTubeCover(id),
+        link: youTubePage(id),
+      );
+    } catch (e) {
+      throw guard.refusal ?? _failureFor(e);
+    }
   }
 
   @override
@@ -176,7 +205,7 @@ class YouTubeGuard extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (_refusal case final f?) _refuse(f);
     if (!isYouTubePage(request.url)) _refuse(_elsewhere);
-    final r = await _inner.send(request);
+    final r = await _follow(request);
     final landed = r is http.BaseResponseWithUrl ? (r as http.BaseResponseWithUrl).url : request.url;
     if (landed.path.startsWith('/sorry/') ||
         landed.host.startsWith('consent.') ||
@@ -184,12 +213,36 @@ class YouTubeGuard extends http.BaseClient {
       _refuse(_check);
     }
     if (!isYouTubePage(landed)) _refuse(_elsewhere);
-    if (const {401, 403, 429}.contains(r.statusCode)) _refuse(statusFailure('YouTube', r.statusCode));
+    // About one video, not about this app.
+    final aboutVideo = request.url.path == '/oembed' && r.statusCode != 429;
+    if (const {401, 403, 429}.contains(r.statusCode) && !aboutVideo) _refuse(statusFailure('YouTube', r.statusCode));
     if (r.statusCode != 200 || request.url.path != '/watch') return _copy(r, _limited(r.stream));
     final bytes = await http.ByteStream(_limited(r.stream)).toBytes();
     final page = utf8.decode(bytes, allowMalformed: true);
     if (RegExp(r'"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"LOGIN_REQUIRED"').hasMatch(page)) _refuse(_check);
     return _copy(r, Stream.value(bytes));
+  }
+
+  /// Goes along when YouTube moved a page, but not to Google's check for robots. That one is a refusal, and a client
+  /// that follows it is sent back and forth between the two.
+  Future<http.StreamedResponse> _follow(http.BaseRequest request) async {
+    request.followRedirects = false;
+    var r = await _inner.send(request);
+    for (var moves = 0; r.isRedirect || const {301, 302, 303, 307, 308}.contains(r.statusCode); moves++) {
+      final to = Uri.tryParse(r.headers['location'] ?? '');
+      if (to == null) _refuse(_elsewhere);
+      final next = (r.request?.url ?? request.url).resolveUri(to);
+      final google = next.host == 'google.com' || next.host.endsWith('.google.com');
+      if (google || next.queryParametersAll.containsKey('google_abuse') || next.host.startsWith('consent.') || moves == 3) {
+        _refuse(_check);
+      }
+      if (!isYouTubePage(next) || request.method != 'GET') _refuse(_elsewhere);
+      await r.stream.drain<void>().timeout(const Duration(seconds: 5), onTimeout: () {});
+      r = await _inner.send(http.Request('GET', next)
+        ..followRedirects = false
+        ..headers.addAll(request.headers));
+    }
+    return r;
   }
 
   Stream<List<int>> _limited(Stream<List<int>> answer) {

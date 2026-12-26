@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:phonl/bring/list_files.dart';
 import 'package:phonl/core/contracts.dart';
 import 'package:phonl/core/models.dart';
 import 'package:phonl/desktop/desktop_window.dart';
@@ -171,6 +172,18 @@ Future<void> _run(App app, String dir) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
   }
   _log('ok the sounds were played');
+
+  // A playlist from a file, as far as YouTube lets a computer look for its songs.
+  final lists = readLists('Road trip.csv', utf8.encode('Track Name,Artist Name(s)\nNumb,Linkin Park\nCreep,Radiohead\n'));
+  app.bring(lists.single);
+  final bringing = app.bringing.value!;
+  if (await until(() => !bringing.working, 40) && bringing.finished) {
+    final made = await app.library.createMixtape(title: bringing.list.title, songs: bringing.songs);
+    _log('${made.songs.length == 2 ? 'ok' : 'FAILED'} playlist from a file: ${[for (final t in made.songs) t.title]}');
+  } else {
+    _log('note playlist from a file: ${bringing.done} of ${bringing.total}, ${bringing.trouble}');
+  }
+  app.bring(null);
 
   // YouTube
   try {
