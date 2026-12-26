@@ -42,6 +42,9 @@ late final IOSink _file;
 void _log(String s) {
   _file.writeln('CHECK $s');
   stdout.writeln('CHECK $s');
+  // Only what is printed gets into Android's log.
+  // ignore: avoid_print
+  if (Platform.isAndroid) print('CHECK $s');
 }
 
 Future<void> main() async {
