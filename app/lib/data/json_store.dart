@@ -30,6 +30,10 @@ class JsonStore {
   final File main;
   final Object Function() _snapshot;
 
+  /// Whether [load] found the document gone or damaged, or took an older copy. A new library has none, so that alone
+  /// does not say that something was lost.
+  bool lost = false;
+
   /// Checks the overall shape of `items`; single bad entries are the caller's business.
   final bool Function(Object? items) isValid;
 
@@ -42,10 +46,16 @@ class JsonStore {
   static int _asideCount = 0;
 
   Future<LoadedDocument> load() async {
+    final doc = await _load();
+    lost = !doc.clean;
+    return doc;
+  }
+
+  Future<LoadedDocument> _load() async {
     for (final file in [main, _tmp, _bak]) {
       try {
         if (!await file.exists()) continue;
-        final doc = jsonDecode(utf8.decode(await _readBytes(file)));
+        final doc = jsonDecode(utf8.decode(await readFile(file)));
         if (doc is! Map || doc['version'] is! int || (doc['version'] as int) > schemaVersion) {
           throw const FormatException('unknown document version');
         }
@@ -59,21 +69,6 @@ class JsonStore {
       }
     }
     return (items: null, clean: false);
-  }
-
-  /// Virus scanners and backup programs can hold a file for a moment.
-  static Future<List<int>> _readBytes(File file) async {
-    for (var attempt = 0;; attempt++) {
-      try {
-        return await file.readAsBytes();
-      } on FileSystemException catch (e) {
-        if (attempt == 6) {
-          throw AppFailure(FailureKind.storage,
-              'Your library could not be opened. Another program may be using it. Try again in a moment.', e);
-        }
-        await Future<void>.delayed(Duration(milliseconds: 20 << attempt));
-      }
-    }
   }
 
   /// Keeps an unreadable file under another name so that later saves cannot overwrite it.
@@ -152,6 +147,21 @@ Future<void> renameFile(File from, String to) async {
     } on FileSystemException {
       if (attempt == 5) rethrow;
       await Future<void>.delayed(Duration(milliseconds: 10 << attempt));
+    }
+  }
+}
+
+/// Virus scanners and backup programs can hold a file for a moment.
+Future<List<int>> readFile(File file) async {
+  for (var attempt = 0;; attempt++) {
+    try {
+      return await file.readAsBytes();
+    } on FileSystemException catch (e) {
+      if (attempt == 6) {
+        throw AppFailure(FailureKind.storage,
+            'Your library could not be opened. Another program may be using it. Try again in a moment.', e);
+      }
+      await Future<void>.delayed(Duration(milliseconds: 20 << attempt));
     }
   }
 }

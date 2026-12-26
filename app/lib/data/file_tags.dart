@@ -42,7 +42,7 @@ Future<FileTags> readFileTags(File file) async {
 
 /// Whether [file] begins like one of the kinds in [audioExtensions]. Players go by the content, not by the name, so a
 /// prepared "song.mp3" could be a list that makes this device call any address, the home network's included, or reach
-/// one of the many rarely used decoders of mpv, whose build for Windows is from 2023.
+/// a rarely used decoder that nobody has looked at for years.
 Future<bool> isSong(File file) async {
   final raf = await file.open();
   try {

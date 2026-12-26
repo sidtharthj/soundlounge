@@ -32,13 +32,13 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
         working-directory: .
       - run: flutter pub get --enforce-lockfile
-      # The same app and player, started with a tape of its own and told to write down what happens.
+      # The same app and player, started with songs and a tape of its own and told to write down what happens.
       - run: flutter build macos --release --no-pub -t tool/player_check.dart
       - name: Play music
         run: |
           APP=$(ls -d build/macos/Build/Products/Release/*.app)
           "$APP/Contents/MacOS/"* > music.txt 2>&1 &
-          for i in $(seq 1 24); do sleep 5; screencapture -x "music$(printf %02d $i).png"; grep -q '^CHECK done' music.txt && break; done
+          for i in $(seq 1 60); do sleep 5; screencapture -x "music$(printf %02d $i).png"; grep -q '^CHECK done' music.txt && break; done
           kill $! || true
           grep '^CHECK' music.txt
           ! grep -q '^CHECK FAILED' music.txt

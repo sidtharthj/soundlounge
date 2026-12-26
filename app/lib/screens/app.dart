@@ -17,6 +17,7 @@ import '../device/device_nav.dart';
 import '../device/dithered_art.dart';
 import '../device/feedback.dart';
 import '../device/wheel_input.dart';
+import '../sync/google_sync.dart';
 import '../update/updater.dart';
 import '../youtube/stage_layout.dart' show stageShowing;
 import '../youtube/youtube_stage.dart';
@@ -86,6 +87,7 @@ class App {
     this.youtube,
     this.updates,
     this.accounts = const [],
+    this.sync,
     WheelFeedback? feedback,
   }) {
     nav = DeviceNav('Home', (_) => const HomeScreen());
@@ -115,6 +117,9 @@ class App {
 
   /// Where the user's own playlists can be read from. Empty when this build has no keys for it.
   final List<ListAccount> accounts;
+
+  /// Keeps the library the same on the user's devices. Null when this build has no keys for it.
+  final Sync? sync;
 
   /// The playlist whose songs are being looked for. It goes on while the user does something else.
   final ValueNotifier<SongFinder?> bringing = ValueNotifier(null);

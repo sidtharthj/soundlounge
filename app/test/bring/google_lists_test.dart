@@ -164,7 +164,7 @@ void main() {
       g.cancel(); // nothing to cancel is fine
     });
 
-    test('an agreement that comes after cancelling is given back', () async {
+    test('an agreement that comes after cancelling is forgotten', () async {
       final answer = Completer<http.Response>(), polled = Completer<void>(), forms = <String, Map<String, String>>{};
       final g = make(client: MockClient((r) {
         forms[r.url.path] = r.bodyFields;
@@ -181,7 +181,7 @@ void main() {
       answer.complete(agreed);
       await pumpEventQueue();
       expect(g.signedIn, isFalse);
-      expect(forms['/revoke'], {'token': token});
+      expect(forms.keys, isNot(contains('/revoke')));
     });
 
     test('a second sign-in replaces the first', () async {
@@ -242,25 +242,12 @@ void main() {
       await expectLater(start((_) => throw StateError(secret)), says(FailureKind.unknown));
     });
 
-    test('forgetting tells Google and drops the token, whatever Google says', () async {
-      var g = await signedIn();
+    test('forgetting drops the token here only: ending it at Google would end the sync on every device', () async {
+      final g = await signedIn();
       await g.forget();
-      expect(host.requests.single.url, Uri.parse('https://oauth2.googleapis.com/revoke'));
-      expect(host.requests.single.bodyFields, {'token': token});
+      expect(host.requests, isEmpty);
       expect(g.signedIn, isFalse);
-      await g.forget();
-      expect(host.requests, hasLength(1));
       await expectLater(g.lists(), says(FailureKind.needsVerification));
-
-      g = make(client: MockClient((r) async => switch (r.url.path) {
-            '/device/code' => json(code),
-            '/token' => agreed,
-            _ => throw http.ClientException(token),
-          }));
-      await g.signIn(shown.add);
-      await g.forget();
-      expect(g.signedIn, isFalse);
-      g.close();
     });
   });
 

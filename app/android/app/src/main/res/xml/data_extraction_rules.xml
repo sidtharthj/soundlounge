@@ -8,8 +8,9 @@
         <exclude domain="sharedpref" />
         <exclude domain="external" />
     </cloud-backup>
-    <!-- The library may come along to a new phone; the web view with the sign-in may not. -->
+    <!-- The library may come along to a new phone; the web view with the sign-in, and the sync's, may not. -->
     <device-transfer>
+        <exclude domain="file" path="sync/" />
         <exclude domain="root" path="app_webview" />
     </device-transfer>
 </data-extraction-rules>

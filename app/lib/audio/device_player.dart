@@ -398,7 +398,9 @@ class DevicePlayer implements Player {
     if (t.isYouTube) return RemoteSource(t);
     final path = _library.localPath(t.id);
     if (path != null) return FileSource(path);
-    throw const AppFailure(FailureKind.unavailable, 'This file has been moved or deleted.');
+    // Without a path it came from another device or a backup.
+    throw AppFailure(FailureKind.unavailable,
+        t.link == null ? 'This song is a file on another device. Add it here under My files.' : 'This file has been moved or deleted.');
   }
 
   Future<void> _playLoaded() async {

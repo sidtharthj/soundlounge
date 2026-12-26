@@ -1,3 +1,6 @@
 # Git attributes
 # We no longer track the large executables in the repo itself.
 # They are ignored in .gitignore.
+
+# Runs on Linux, where Windows' line ends break it.
+*.sh text eol=lf

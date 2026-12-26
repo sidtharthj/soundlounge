@@ -1,20 +1,31 @@
-# Keys for your own playlists
+# Keys for sync and your own playlists
 
-PhonL can read the playlists in your YouTube and Spotify accounts, and search with Google's official interface. For that it
-needs keys that only the owner of a Google and a Spotify account can make. Without them everything else works, and the
-sign-in rows are not shown. Google's are free; Spotify wants you to have Premium. Neither gives anybody access to your account: you still sign in yourself, on
-Google's or Spotify's own page, each time PhonL is opened.
+PhonL can keep your mixtapes, likes and settings the same on all your devices through your Google account, read the playlists
+in your YouTube and Spotify accounts, and search with Google's official interface. For that it needs keys: a name tag that
+tells Google or Spotify which app is asking. Only the owner of an account can make one. Without them everything else works,
+and the rows for it are not shown.
 
-## Google (YouTube)
+Google's are free; Spotify wants you to have Premium. A key opens nobody's account. Everybody still signs in themselves, on
+Google's or Spotify's own page: once per device for the sync, and each time PhonL is opened for the playlists.
+
+## Google (sync and YouTube playlists)
 
 1. Open [console.cloud.google.com](https://console.cloud.google.com), sign in, and make a new project. Name it `PhonL`.
-2. Open **APIs & Services > Library**, look for **YouTube Data API v3** and press **Enable**.
+2. Open **APIs & Services > Library**. Look for **Google Drive API** and press **Enable**: that is for the sync. Then do the same
+   with **YouTube Data API v3**: that is for the playlists.
 3. Open **Google Auth Platform** (in some places it is called *OAuth consent screen*) and press **Get started**.
    App name `PhonL`, your e-mail twice, audience **External**.
-4. Under **Audience**, leave it on **Testing**. Under **Test users**, add your own e-mail address, and those of friends who
-   should be able to sign in. Everybody else is turned away.
+4. Under **Audience**, press **Publish app**, so that it says **In production**. While it says *Testing*, Google ends every
+   sign-in after seven days, and the sync with it. You do not have to send anything in for verification.
 5. Under **Clients**, press **Create client** and choose the type **TVs and Limited Input devices**.
 6. Copy the **Client ID** and the **Client secret**.
+
+The sync asks only for a folder of its own in your Drive, so Google signs you in without further ado. For the playlists Google may warn
+that it has not verified the app. It is your own app: press **Advanced**, then **Go to PhonL**. Google lets at most 100 people
+do that for one project.
+
+The sync's sign-in stays until you end it. **Stop on this device** ends it on that one. To end it everywhere at once, remove
+PhonL at [myaccount.google.com/connections](https://myaccount.google.com/connections).
 
 Google allows 100 searches a day for the whole project. Reading playlists that are on YouTube already needs none of them.
 

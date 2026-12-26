@@ -245,7 +245,7 @@ class _TapeScreenState extends State<TapeScreen> {
 
   /// While a song is picked up: the mixtape as it would become, where the song is, and where it was.
   List<Track?>? _draft;
-  int _moving = -1, _from = -1;
+  int _moving = -1, _from = -1, _middleBefore = -1;
 
   bool _turn(WheelTurn t) {
     final d = _draft;
@@ -274,6 +274,7 @@ class _TapeScreenState extends State<TapeScreen> {
     if (at < 0) return;
     setState(() {
       _draft = _line(m!);
+      _middleBefore = m.sideA.length;
       _moving = _from = side == TapeSide.a ? at : m.sideA.length + 1 + at;
     });
     _list.currentState?.select(_lead + _moving);
@@ -284,7 +285,16 @@ class _TapeScreenState extends State<TapeScreen> {
     final d = _draft!, middle = d.indexOf(null);
     setState(() => _draft = null);
     if (_moving == _from) return;
-    _change(app, (m) => m.copyWith(sideA: d.sublist(0, middle).cast(), sideB: d.sublist(middle + 1).cast()));
+    final song = d[_moving]!, from = _from < _middleBefore ? TapeSide.a : TapeSide.b, to = _moving < middle ? TapeSide.a : TapeSide.b;
+    // Those above it on its new side, the nearest first.
+    final above = d.sublist(to == TapeSide.a ? 0 : middle + 1, _moving).reversed;
+    // The move alone, as another device may have put songs on the mixtape or taken some off meanwhile.
+    _change(app, (m) {
+      if (!m.side(from).contains(song) || from != to && m.side(to).contains(song)) return m;
+      final without = m.withSide(from, [...m.side(from)]..remove(song)), songs = [...without.side(to)];
+      final next = above.where(songs.contains).firstOrNull;
+      return without.withSide(to, songs..insert(next == null ? 0 : songs.indexOf(next) + 1, song));
+    });
   }
 
   bool _putBack() {

@@ -1,7 +1,7 @@
 name: phonl
 description: A pocket YouTube music player with a click wheel and mixtapes.
 publish_to: none
-version: 2.6.0+8
+version: 2.7.0+9
 
 environment:
   sdk: ^3.10.0
@@ -18,7 +18,6 @@ dependencies:
   http: ^1.2.0
   just_audio: ^0.10.6
   just_audio_media_kit: ^2.1.0
-  media_kit_libs_windows_audio: any
   material_ui: ^1.14.0
   path: any
   path_provider: any

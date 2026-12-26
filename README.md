@@ -51,6 +51,14 @@ PhonL looks for each song on YouTube, takes the version with the right artist an
 not sure of. It does so calmly, so that YouTube keeps answering: a long list takes a while. Listen to something meanwhile, or
 close the app and go on tomorrow.
 
+## The same on every device
+
+Sign in with Google once on your computer and once on your phone, and both have the same mixtapes, likes and settings from
+then on. Add a song on one while the other is offline: both changes count. It all stays in your own Google account, in a
+folder that belongs to PhonL alone.
+
+*The sync needs a build with its owner's own keys, which are free: see [Keys](docs/KEYS.md).*
+
 ## Fill the screen. Now it is a stereo.
 
 ![PhonL as a stereo with a tape in the deck](docs/stereo.png)
@@ -86,7 +94,7 @@ and the covers are redrawn dot by dot to match.
 | **Real buttons** | The wheel, the knobs and every key have a sound and a volume of their own |
 | **Updates** | A new version is found, fetched and installed from inside the app |
 | **Backup** | Everything you made, in one file, to take along |
-| **Private** | No tracking and no adverts of its own. Your library stays on your device |
+| **Private** | No tracking and no adverts of its own. Your library stays on your devices, and in your own Google account if you sync |
 
 ## Get it
 
@@ -130,7 +138,7 @@ Windows also needs Developer Mode and the Visual Studio Build Tools with "Deskto
 GitHub builds the Mac app on every push to `main`, and plays music in it.
 
 - `app/`: the app
-- [Keys](docs/KEYS.md): how a build can sign in to YouTube and Spotify to read playlists
+- [Keys](docs/KEYS.md): how a build gets its sync, and can read playlists from YouTube and Spotify
 - `docs/`: [product idea](docs/PRODUCT.md), [design](docs/DESIGN.md), [current state](docs/SUMMARY.md)
 - `packaging/`: the Windows installer script and the pictures on this page
 - [SECURITY.md](SECURITY.md): what the app protects, and how to report a problem

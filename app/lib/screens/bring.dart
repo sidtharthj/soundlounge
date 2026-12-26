@@ -307,7 +307,7 @@ class _AccountListsScreenState extends State<AccountListsScreen> {
       return const WheelList(
           key: ValueKey('done'), header: MessagePanel(glyph: Glyph.check, title: 'Signed in', text: 'The search goes on.'), rows: []);
     }
-    if (_task case final task?) return _Task(app: _app, account: _account, task: task);
+    if (_task case final task?) return SignInTaskView(service: _account.service, task: task, cancel: _account.cancel);
     if (_busy case final what?) {
       return WheelList(key: const ValueKey('busy'), header: MessagePanel(busy: true, title: 'One moment', text: what), rows: const []);
     }
@@ -343,13 +343,13 @@ class _AccountListsScreenState extends State<AccountListsScreen> {
 }
 
 /// What to do in the browser meanwhile.
-class _Task extends StatelessWidget {
-  const _Task({required this.app, required this.account, required this.task});
-  final App app;
-  final ListAccount account;
+class SignInTaskView extends StatelessWidget {
+  const SignInTaskView({super.key, required this.service, required this.task, required this.cancel});
+  final String service;
   final SignInTask task;
+  final VoidCallback cancel;
 
-  Future<void> _browser() async {
+  Future<void> _browser(App app) async {
     if (task.code case final c?) await app.system.copy(c);
     final ok = await app.system.openSignIn(task.page);
     if (!ok) return app.nav.say('No browser could be opened.');
@@ -358,12 +358,12 @@ class _Task extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = SkinScope.of(context), code = task.code;
+    final app = AppScope.of(context), skin = SkinScope.of(context), code = task.code;
     final page = '${task.page.host.replaceFirst('www.', '')}${task.page.path}';
     return WheelList(
       key: const ValueKey('task'),
       header: code == null
-          ? MessagePanel(busy: true, title: 'Go on in the browser', text: 'Sign in at ${account.service} there, then come back here.')
+          ? MessagePanel(busy: true, title: 'Go on in the browser', text: 'Sign in at $service there, then come back here.')
           : Padding(
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -378,8 +378,8 @@ class _Task extends StatelessWidget {
               ]),
             ),
       rows: [
-        WheelRow(code == null ? 'Open the browser again' : 'Copy it and open the page', chevron: true, onSelect: _browser),
-        WheelRow('Cancel', onSelect: account.cancel),
+        WheelRow(code == null ? 'Open the browser again' : 'Copy it and open the page', chevron: true, onSelect: () => _browser(app)),
+        WheelRow('Cancel', onSelect: cancel),
       ],
     );
   }

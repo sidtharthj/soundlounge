@@ -300,6 +300,33 @@ void main() {
     expect(now().sideA, [songs[8], songs[0], songs[3], songs[4]]);
   });
 
+  testWidgets('what another device does to a mixtape stays, when a song is dropped after it', (t) async {
+    final r = Rig()..fill();
+    await show(t, r);
+    await openMixtape(t, r, 'a');
+    Mixtape now() => r.library.mixtape('a')!;
+    await choose(t, r, songs[0].title, hold: true);
+    await choose(t, r, 'Move');
+    r.app.input.step(2);
+    await t.pump();
+    // Side A was 0, 3, 4, 8. One is taken off and one put on by somebody else.
+    await r.library.saveMixtape(now().copyWith(sideA: [songs[0], songs[3], songs[8], songs[2]]));
+    await settle(t);
+    r.app.input.select();
+    await settle(t);
+    expect(now().sideA, [songs[3], songs[0], songs[8], songs[2]]);
+
+    // The song itself is gone meanwhile, so it stays gone.
+    await choose(t, r, songs[8].title, hold: true);
+    await choose(t, r, 'Move');
+    r.app.input.step(-1);
+    await t.pump();
+    await r.library.saveMixtape(now().copyWith(sideA: [songs[3], songs[0], songs[2]]));
+    r.app.input.select();
+    await settle(t);
+    expect(now().sideA, [songs[3], songs[0], songs[2]]);
+  });
+
   testWidgets('a song that is on both sides stays on its own', (t) async {
     final r = Rig()..fill();
     r.library.mixtapes = [

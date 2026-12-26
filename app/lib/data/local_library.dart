@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/contracts.dart';
 import '../core/models.dart';
+import '../sync/shared_state.dart';
 import 'codec.dart';
 import 'file_tags.dart';
 import 'json_store.dart';
@@ -114,6 +115,7 @@ class LocalLibrary extends ChangeNotifier implements Library {
         complete = false;
       }
     }
+    if (!complete) store.lost = true;
     keep(List.unmodifiable(out));
     await _repair(store, doc, complete && _leftOut == 0);
   }
@@ -398,11 +400,96 @@ class LocalLibrary extends ChangeNotifier implements Library {
     }
   }
 
-  /// Only files listed in [files] count, never a path that came with a backup.
+  /// Only files listed in [files] count, never a path that came with a backup or from another device. The same song
+  /// has another path and so another id there, and is known by its name and length.
   @override
   String? localPath(String trackId) {
-    final path = _files.where((t) => t.id == trackId).firstOrNull?.link;
+    Track? file = _files.where((t) => t.id == trackId).firstOrNull;
+    if (file == null) {
+      final far = [..._liked, ..._recent, for (final m in _tapes) ...m.songs].where((t) => t.id == trackId).firstOrNull;
+      if (far != null) file = _files.where((t) => _sameSong(t, far)).firstOrNull;
+    }
+    final path = file?.link;
     return path != null && File(path).existsSync() ? path : null;
+  }
+
+  static bool _sameSong(Track a, Track b) =>
+      a.title.toLowerCase() == b.title.toLowerCase() &&
+      a.artist.toLowerCase() == b.artist.toLowerCase() &&
+      (a.duration == Duration.zero ||
+          b.duration == Duration.zero ||
+          (a.duration - b.duration).abs() < const Duration(seconds: 3));
+
+  // Shared with the user's other devices
+
+  /// These are the same everywhere. How loud the sounds are, and what only some devices have, is shared among phones
+  /// and among computers: a phone is quiet at first and buzzes instead.
+  static const _everywhere = {'skin', 'pixelArt', 'searches'};
+  static final _kind = Platform.isAndroid ? 'phone.' : 'computer.';
+  static String? _sharedName(String key) {
+    if (_everywhere.contains(key)) return key;
+    return key.startsWith('level_') || key == 'haptics' ? '$_kind$key' : null;
+  }
+
+  static String? _ownName(String shared) {
+    final key = shared.startsWith(_kind) ? shared.substring(_kind.length) : shared;
+    return _sharedName(key) == shared ? key : null;
+  }
+
+  /// Whether something is missing that the user did not remove, which must not look like that to other devices.
+  bool lostSince(SharedState then) =>
+      _likedStore.lost && then.hasLiked || _tapesStore.lost && then.hasTapes;
+
+  SharedView get shared => SharedView(
+        liked: _liked,
+        recent: _recent,
+        tapes: _tapes,
+        settings: {for (final e in _settings.entries) ?_sharedName(e.key): e.value},
+      );
+
+  /// Makes the library what the devices have agreed on. Visible at once; completes when it is on disk.
+  Future<void> takeShared(SharedView v) async {
+    // Said aloud: whoever asks takes it for done otherwise.
+    if (_closed) throw const AppFailure(FailureKind.storage, 'The library is closed.');
+    // What is known here stays, above all where the user's own files are.
+    final here = <String, Track>{
+      for (final m in _tapes) for (final t in m.songs) t.id: t,
+      for (final t in [..._recent, ..._liked, ..._files]) t.id: t,
+    };
+    Track own(Track t) {
+      final mine = here[t.id];
+      if (mine == null) return t;
+      return mine.duration > Duration.zero || t.duration == Duration.zero
+          ? mine
+          : Track.fromJson({...mine.toJson(), 'ms': t.duration.inMilliseconds});
+    }
+
+    List<Track> all(List<Track> l) => [...l.map(own)];
+    Object text(List<Track> l) => [...l.map(trackToJson)];
+    final saves = <JsonStore>{};
+    void change(Object before, Object after, JsonStore store, void Function() act) {
+      if (jsonEncode(before) == jsonEncode(after)) return;
+      act();
+      saves.add(store);
+    }
+
+    final liked = all(v.liked), recent = all(v.recent);
+    final tapes = _byAge([
+      for (final m in v.tapes)
+        if (whyNotATape(m) == null)
+          m.copyWith(sideA: List.unmodifiable(all(m.sideA)), sideB: List.unmodifiable(all(m.sideB))),
+    ]);
+    final settings = {..._settings, for (final e in v.settings.entries) ?_ownName(e.key): e.value};
+    change(text(_liked), text(liked), _likedStore, () => _setLiked(liked));
+    change(text(_recent), text(recent), _recentStore, () => _recent = List.unmodifiable(recent));
+    change([..._tapes.map(tapeToJson)], [...tapes.map(tapeToJson)], _tapesStore, () => _tapes = tapes);
+    change(_settings, settings, _settingsStore, () => _settings = settings);
+    for (final s in [_likedStore, _tapesStore]) {
+      s.lost = false;
+    }
+    if (saves.isEmpty) return;
+    _notify();
+    await Future.wait(saves.map((s) => s == _tapesStore ? _saveTapes() : s.save()));
   }
 
   // Settings

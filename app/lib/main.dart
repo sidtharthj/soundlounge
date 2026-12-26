@@ -24,6 +24,7 @@ import 'screens/update.dart';
 import 'update/installers.dart';
 import 'update/updater.dart';
 import 'source/youtube_source.dart';
+import 'sync/google_sync.dart';
 import 'youtube/youtube_player.dart';
 
 Future<void> main() async {
@@ -35,6 +36,7 @@ Future<void> main() async {
       final file = 'assets/OFL-${font.replaceAll(' ', '')}.txt';
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString(file));
     }
+    if (Platform.isWindows) yield LicenseEntryWithLineBreaks(['mpv and FFmpeg'], await rootBundle.loadString('assets/LGPL-mpv.txt'));
   });
   openDesktopWindow();
   runApp(const Root());
@@ -70,6 +72,8 @@ Future<App> _composeWith(JustAudioEngine engine) async {
     focus: await openSoundFocus(),
     onDuration: (t, d) => unawaited(lib.updateFileDuration(t.id, d)),
   );
+  final sync = googleSync(lib, Directory(p.join(support.path, 'sync')));
+  unawaited(sync?.start());
   unawaited(attachMediaSession(player));
   return App(
     library: lib,
@@ -80,6 +84,7 @@ Future<App> _composeWith(JustAudioEngine engine) async {
     youtube: youtube,
     updates: _updater(),
     accounts: listAccounts(),
+    sync: sync,
   );
 }
 
@@ -107,6 +112,12 @@ class _RootState extends State<Root> {
   Future<AppExitResponse> _onExit() async {
     final app = _app;
     if (app == null) return AppExitResponse.exit;
+    try {
+      // Before the library is closed: this may still bring something in.
+      if (app.sync case final GoogleSync s) await s.finish(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('Sync did not finish cleanly: $e');
+    }
     try {
       await app.player.dispose().timeout(const Duration(seconds: 2), onTimeout: () {});
       if (app.library case final LocalLibrary l) await l.close().timeout(const Duration(seconds: 4));

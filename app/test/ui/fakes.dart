@@ -10,6 +10,7 @@ import 'package:phonl/core/models.dart';
 import 'package:phonl/device/dithered_art.dart';
 import 'package:phonl/device/feedback.dart';
 import 'package:phonl/screens/app.dart';
+import 'package:phonl/sync/google_sync.dart';
 import 'package:phonl/update/updater.dart';
 import 'package:phonl/youtube/youtube_stage.dart';
 
@@ -271,7 +272,8 @@ class FakeSystem implements SystemPort {
 }
 
 class Rig {
-  Rig({this.youtube, this.feedback, this.updates, this.accounts = const []});
+  Rig({this.youtube, this.feedback, this.updates, this.accounts = const [], this.sync});
+  final Sync? sync;
   final List<ListAccount> accounts;
   final Updater? updates;
   final WheelFeedback? feedback;
@@ -287,6 +289,7 @@ class Rig {
     youtube: youtube,
     updates: updates,
     accounts: accounts,
+    sync: sync,
   );
 
   /// A library that has been in use for a while.

@@ -1,10 +1,24 @@
 # PhonL: summary
-Last updated: 26 Dec 2026. Version 2.6.0.
+Last updated: 26 Dec 2026. Version 2.7.0.
 
 ## Where things are
 - The app is in `app/`. The app was called SoundLounge up to version 2.4. Version 1.x was another program, which stays in the git history up to `3ab709c`.
 - Installers land in `packaging/out/` (not in git). The Mac app is built by GitHub: `.github/workflows/mac.yml`.
 - Product idea and rules: `docs/PRODUCT.md`. Design: `docs/DESIGN.md`.
+
+## New in 2.7
+- **Google sync** (`lib/sync/`, page in `lib/screens/sync.dart`), in builds with keys: mixtapes, likes, recent songs, past searches and
+  settings are the same on every device that is signed in. Volume, queue, window and the YouTube sign-in stay on each device;
+  sound levels are shared among phones and among computers.
+- Each device writes one file of its own into the app's hidden folder in the user's Drive and reads those of the others, because Drive
+  cannot refuse a write that would overwrite somebody else's. `shared_state.dart` merges them: every like, song and mixtape carries the
+  time it was last added or taken away, and the later one counts. Whatever order the files are read in, all devices end up the same.
+- A device that joins, or whose library was damaged, only adds: what is missing there was never deleted by anybody.
+- It syncs at the start, 8 seconds after a change, every 5 minutes, and before closing. Times of changes are noted at once, also offline.
+- The sign-in is kept in `sync/pass` beside the library, on Windows locked to the Windows account (`pass_store.dart`).
+- Signing out of the playlists no longer ends the sign-in at Google, as that would end the sync everywhere.
+- **Windows plays files with its own build of mpv 0.42 and FFmpeg 9.1** instead of one from 2023: `packaging/decoder/`, `app/windows/mpv/`.
+  Windows' own player was tried first and turned down: it showed wrong lengths and hung on a damaged file.
 
 ## New in 2.6
 - **Bringing in playlists** (`lib/bring/`, pages in `lib/screens/bring.dart`), under Mixtapes. Files: Google Takeout, Spotify's data, CSV,
@@ -97,10 +111,9 @@ Last updated: 26 Dec 2026. Version 2.6.0.
 - YouTube sign-in: Google may refuse to sign in inside an app. The app then says so. Not tried with a real account.
 - Windows: a web page inside the app was blank in a few of many starts. Signing in no longer depends on that; songs did not show it.
 - Mac: the system may keep the sign-in from YouTube's player, which would then play as a guest.
-- The two sign-ins for playlists were only tried against stand-ins. They need the owner's keys, see `docs/KEYS.md`.
+- The sync and the two sign-ins for playlists were only tried against stand-ins. They need the owner's keys, see `docs/KEYS.md`.
 - YouTube Music's private library songs and Watch later cannot be read through Google's interface.
 - Widescreen videos have black bars in a small window: YouTube's player may not be less than 200 pixels high.
-- No sync between devices. It could use the same Google project. Until then: export and import a file.
 - The web version waits, as decided in December 2026.
 
 ## Checked

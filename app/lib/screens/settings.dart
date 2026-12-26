@@ -12,9 +12,10 @@ import '../device/wheel_list.dart';
 import '../device/wheel_math.dart';
 import '../stereo/stereo_scope.dart';
 import 'app.dart';
+import 'sync.dart';
 import 'update.dart';
 
-const appVersion = '2.6.0';
+const appVersion = '2.7.0';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -29,12 +30,15 @@ class SettingsScreen extends StatelessWidget {
     }
 
     return ListenableBuilder(
-      listenable: Listenable.merge([lib, app.updates?.state]),
+      listenable: Listenable.merge([lib, app.updates?.state, app.sync?.state]),
       builder: (_, _) => WheelList(rows: [
         WheelRow('Color', detail: Skin.at(lib.setting('skin', 0)).name, chevron: true, onSelect: () => open('Color', const SkinScreen())),
         WheelRow('Sound volume', chevron: true, onSelect: () => open('Sound volume', const SoundScreen())),
         if (app.system.hasHaptics) toggle('Vibration', 'haptics', true),
         toggle('Pixel covers', 'pixelArt', true),
+        if (app.sync case final sync?)
+          WheelRow('Google sync',
+              detail: syncWord(sync.state.value), chevron: true, onSelect: () => open('Google sync', const SyncScreen())),
         if (app.updates case final updates?)
           WheelRow('Updates',
               detail: updates.state.value.next == null ? null : '${updates.state.value.next!.version} is out',
@@ -262,7 +266,7 @@ class AboutScreen extends StatelessWidget {
       header: const MessagePanel(
         glyph: Glyph.tape,
         title: 'PhonL',
-        text: 'Version $appVersion. Free, and no account needed. Nothing you do here is sent to us.',
+        text: 'Version $appVersion. Free, and no account needed. Nothing you do here is sent to its makers.',
       ),
       rows: [
         WheelRow('Music credits', chevron: true, onSelect: () => app.nav.push<void>('Music credits', (_) => const CreditsScreen())),

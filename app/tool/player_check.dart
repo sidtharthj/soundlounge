@@ -1,5 +1,6 @@
-// Plays music in the real app and says what happened: files, a mixtape with all its moves, a search while typing
-// and a YouTube song. With a library of its own in a new folder, never the user's.
+// Plays music in the real app and says what happened: files of every kind, a mixtape with all its moves, a sync with
+// another device over a pretend Google, a search while typing and a YouTube song. With a library of its own in a new
+// folder, never the user's.
 //   flutter run --release -t tool/player_check.dart
 // Lines begin with CHECK. YouTube may turn away a computer in a data centre; that is noted, not counted as a failure.
 import 'dart:async';
@@ -18,7 +19,13 @@ import 'package:phonl/desktop/desktop_window.dart';
 import 'package:phonl/device/feedback.dart';
 import 'package:phonl/main.dart' as real;
 import 'package:phonl/screens/app.dart';
+import 'package:phonl/data/local_library.dart';
 import 'package:phonl/screens/deck.dart';
+import 'package:phonl/sync/drive.dart';
+import 'package:phonl/sync/google_sync.dart';
+
+import '../test/sync/fake_google.dart';
+import 'test_songs.dart';
 
 class _Folders extends PathProviderPlatform {
   _Folders(this.dir);
@@ -134,6 +141,8 @@ Future<void> _run(App app, String dir) async {
   await p.toggle();
   say('it ends by itself', await until(() => p.state.value.ended, 12));
 
+  await _kinds(app, dir, until, say, now);
+
   // Two and Three have not been played, so nobody knows their length yet.
   final made = await app.library.createMixtape(title: 'Rainy bus rides', labelColor: 1);
   await app.library.addToMixtape(made.id, TapeSide.a, files['One']!);
@@ -185,6 +194,15 @@ Future<void> _run(App app, String dir) async {
   }
   app.bring(null);
 
+  // What a restart would find.
+  final lib = app.library as LocalLibrary;
+  await lib.flush();
+  final again = await LocalLibrary.open(dir: Directory('$dir/library'));
+  _log('${again.files.length == lib.files.length && again.mixtapes.length == lib.mixtapes.length && again.recent.length == lib.recent.length ? 'ok' : 'FAILED'} '
+      'after a restart: ${again.files.length} files, ${again.mixtapes.length} mixtapes, ${again.recent.length} recent songs');
+
+  await _sync(lib, dir, made.id, until);
+
   // YouTube
   try {
     final found = await app.music.search('Rick Astley Never Gonna Give You Up', limit: 5);
@@ -198,4 +216,106 @@ Future<void> _run(App app, String dir) async {
   } catch (e) {
     _log('note YouTube: $e');
   }
+}
+
+/// The songs people have on their devices: every kind of file, names no address likes, and one that is broken.
+Future<void> _kinds(App app, String dir, Future<bool> Function(bool Function(), int) until, void Function(String, bool) say,
+    String Function() now) async {
+  final p = app.player, folder = Directory('$dir/imported')..createSync();
+  final paths = <String>[];
+  for (final e in testSongs.entries) {
+    final kind = e.key.split('.').first, path = '${folder.path}/Kind $kind.${e.key.split('.').last}';
+    File(path).writeAsBytesSync(base64Decode(e.value));
+    paths.add(path);
+  }
+  final odd = '${folder.path}/Ünï #1 100% & [日本] + it\'s.mp3';
+  File(odd).writeAsBytesSync(base64Decode(testSongs['mp3.mp3']!));
+  final broken = '${folder.path}/Broken.mp3';
+  File(broken).writeAsBytesSync([0xff, 0xfb, 0x90, 0x44, ...List.filled(3000, 0x55)]);
+  await app.library.addFiles([...paths, odd, broken]);
+  final songs = app.library.files.where((t) => t.link!.contains('imported')).toList();
+  _log('${songs.length == paths.length + 2 ? 'ok' : 'FAILED'} ${songs.length} songs of all kinds added');
+
+  bool good() => p.state.value.status == PlayerStatus.playing && p.position.value > const Duration(milliseconds: 500);
+  bool over() => good() || p.state.value.status == PlayerStatus.failed;
+  for (final t in songs) {
+    final name = t.link!.split(RegExp(r'[\\/]')).last;
+    final watch = Stopwatch()..start();
+    app.play([t], 0);
+    await until(() => p.state.value.current == t, 2);
+    await until(over, 12);
+    if (name.startsWith('Broken')) {
+      say('a broken file says so', p.state.value.status == PlayerStatus.failed);
+      continue;
+    }
+    say('$name plays after ${watch.elapsedMilliseconds} ms', good());
+    if (!good()) continue;
+    final ms = p.duration.value.inMilliseconds;
+    say('$name knows its length', ms > 5800 && ms < 6400);
+    await p.seek(const Duration(seconds: 4));
+    say('$name goes on from second 4', await until(() => p.position.value.inMilliseconds > 4300, 4) && p.position.value.inMilliseconds < 6400);
+    watch.reset();
+    final ended = await until(() => p.state.value.ended, 6);
+    say('$name ends ${watch.elapsedMilliseconds} ms later', ended);
+  }
+
+  // Somebody turning through a list: only the last one may be heard.
+  final some = songs.take(4).toList();
+  for (final t in some) {
+    app.play([t], 0);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+  }
+  say('the last of four quick ones plays', await until(good, 12) && p.state.value.current == some.last);
+  // Left in the middle and found again there.
+  await p.toggle();
+  await p.seek(const Duration(seconds: 3));
+  await p.toggle();
+  say('it goes on where it was put while paused',
+      await until(() => good() && p.position.value.inMilliseconds > 3200, 5) && p.position.value.inMilliseconds < 5000);
+  await p.toggle();
+}
+
+/// This library and that of another device, each in its own folder, over a Google that is not one.
+Future<void> _sync(LocalLibrary here, String dir, String tape, Future<bool> Function(bool Function(), int) until) async {
+  final google = FakeGoogle(), there = await LocalLibrary.open(dir: Directory('$dir/other/library'));
+  GoogleSync of(LocalLibrary lib, String name) => GoogleSync(
+        library: lib,
+        cloud: GoogleDrive(clientId: 'id', clientSecret: 'secret', client: google.client, wait: (_) async {}),
+        dir: Directory('$dir/$name/sync'),
+        settle: const Duration(milliseconds: 200),
+      );
+  void say(String what, bool ok, [String more = '']) => _log('${ok ? 'ok' : 'FAILED'} sync: $what $more');
+  var a = of(here, 'this');
+  final b = of(there, 'other');
+  await a.start();
+  await b.start();
+  final signed = await a.signIn((_) {}) && await b.signIn((_) {});
+  await a.now();
+  await b.now();
+  final songs = here.mixtape(tape)!.songs;
+  say('the other device has the mixtapes', signed && there.mixtapes.length == here.mixtapes.length,
+      '${there.mixtapes.length} of ${here.mixtapes.length}, ${a.state.value.trouble?.message} ${b.state.value.trouble?.message}');
+  say('with their songs', there.mixtape(tape)?.songs.map((t) => t.title).join() == songs.map((t) => t.title).join());
+
+  // By itself, without anybody pressing anything.
+  await there.saveMixtape(there.mixtape(tape)!.copyWith(title: 'Renamed there'));
+  await until(() => b.state.value.busy, 3);
+  await until(() => !b.state.value.busy, 5);
+  await a.now();
+  say('a new name comes back', here.mixtape(tape)?.title == 'Renamed there', '${here.mixtape(tape)?.title}');
+
+  // The sign-in has to be there after a restart, from wherever this system keeps it.
+  a.dispose();
+  a = of(here, 'this');
+  await a.start();
+  say('still signed in after a restart', a.state.value.on);
+  await here.saveMixtape(here.mixtape(tape)!.copyWith(title: 'Rainy bus rides'));
+  await a.now();
+  await b.now();
+  say('and it goes on', there.mixtape(tape)?.title == 'Rainy bus rides' && google.files.length == 2, '${a.state.value.trouble?.message}');
+  await a.signOut();
+  say('and it can be stopped', !File('$dir/this/sync/pass').existsSync() && here.mixtape(tape) != null);
+  a.dispose();
+  b.dispose();
+  await there.close();
 }
